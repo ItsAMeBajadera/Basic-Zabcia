@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Basic Zabcia</title>
+  <script>
+    // IP lub nazwa serwera Zabbixa, opcjonalnie z portem i ścieżką.
+    const ZABBIX_SERVER = "https://localhost:8443";
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden], p:empty { display: none; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      place-items: center;
+      background: #101216;
+      color: #f5f6f8;
+      color-scheme: dark;
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+
+    main { width: min(1040px, 94%); margin: 32px 0; }
+    .card {
+      background: #1c1f25;
+      border: 1px solid #343841;
+      border-radius: 16px;
+      padding: clamp(20px, 4vw, 36px);
+    }
+    #login { max-width: 410px; margin: auto; }
+    #login button { width: 100%; margin-top: 24px; }
+    .brand, header, .session, footer { display: flex; align-items: center; gap: 12px; }
+    .brand { font-size: 17px; font-weight: 650; }
+    .brand b {
+      background: #d40000;
+      border-radius: 6px;
+      font: bold 24px/34px Arial, sans-serif;
+      text-align: center;
+      width: 34px;
+    }
+    header, footer { justify-content: space-between; flex-wrap: wrap; }
+    header, #login .brand { margin-bottom: 24px; }
+    .session { color: #c1c6d0; font-size: 14px; max-width: 100%; }
+    #account { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #clock { font-variant-numeric: tabular-nums; }
+
+    h1 { font-size: 24px; letter-spacing: -.5px; margin: 0 0 24px; }
+    h2, label { font-size: 14px; font-weight: 600; display: block; }
+    h2 { margin: 22px 0 8px; }
+    small { display: block; margin-top: 6px; color: #afb6c3; font-size: 13px; }
+    fieldset, .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
+    fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+    .dates { gap: 12px; }
+    .dates input { padding-inline: 8px; font-size: 14px; }
+    .dates label, fieldset section { min-width: 0; }
+    label + label, .dates, small + label { margin-top: 18px; }
+    .dates label { margin: 0; }
+    input, textarea, button {
+      font: inherit;
+      font-weight: 400;
+      border: 1px solid #424751;
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: inherit;
+    }
+    input, textarea {
+      display: block;
+      width: 100%;
+      margin-top: 7px;
+      background: #121419;
+      font-size: 15px;
+    }
+    textarea { resize: vertical; }
+    ::placeholder { color: #858e9f; }
+    :focus-visible { outline: 2px solid #aebfe2; outline-offset: 2px; }
+    button { cursor: pointer; background: #2b3039; font-weight: 600; }
+    button:hover:enabled { filter: brightness(1.2); }
+    button:disabled { opacity: .5; cursor: default; }
+    .primary { background: #ce1017; color: white; border-color: transparent; padding: 12px 20px; }
+    #validate, #logout { padding: 8px 14px; font-size: 14px; }
+    #validate { margin-top: 10px; }
+    .tabs { display: flex; gap: 4px; background: #121419; padding: 4px; border-radius: 10px; margin-bottom: 24px; }
+    .tabs button { flex: 1; background: transparent; color: #afb6c3; border-color: transparent; font-size: 14px; }
+    .tabs [aria-selected="true"] { background: #30343d; border-color: #484f5e; color: white; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
+    .tags button { max-width: 100%; font-size: 13px; padding: 5px 9px; overflow-wrap: anywhere; text-align: left; }
+    #selected .group { color: #a6d6ff; border-color: #405d7a; }
+    .picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .picker-heading button { padding: 4px 9px; font-size: 12px; }
+    .options { max-height: 170px; overflow-y: auto; margin: 8px 0 18px; border: 1px solid #343841; border-radius: 8px; }
+    .options label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; margin: 0; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; }
+    .options label:hover { background: #272b33; }
+    .options input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #ce1017; }
+    .options label:has(:checked) { background: #263648; }
+    .options label:has(:disabled) { color: #a7adba; cursor: default; }
+    .options > small { margin: 0; padding: 10px; }
+    .options > button { width: 100%; font-size: 13px; padding: 6px; }
+    #item-summary small { margin-top: 12px; }
+    footer { border-top: 1px solid #343841; margin-top: 26px; padding-top: 22px; }
+    footer button { margin-left: auto; }
+    footer p { flex: 1 1 240px; }
+    p { margin: 10px 0 0; color: #ff9a9a; overflow-wrap: anywhere; font-size: 14px; }
+    .success { color: #83dea8; }
+
+    @media (max-width: 980px) {
+      main { max-width: 600px; }
+      fieldset { grid-template-columns: 1fr; gap: 24px; }
+    }
+    @media (max-width: 540px) {
+      .dates { grid-template-columns: 1fr; }
+      input, textarea, .dates input { font-size: 16px; }
+      footer button { width: 100%; }
+      h1 { font-size: 21px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <form id="login" class="card" method="post">
+      <div class="brand"><b aria-hidden="true">Z</b> Basic Zabcia</div>
+      <h1>Logowanie do Zabbixa</h1>
+      <label>Login
+        <input id="username" autocomplete="username" required>
+      </label>
+      <label>Hasło
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-message" role="alert"></p>
+      <button class="primary" type="submit">Zaloguj się</button>
+    </form>
+
+    <section id="panel" hidden>
+      <header>
+        <div class="brand"><b aria-hidden="true">Z</b> Basic Zabcia</div>
+        <div class="session">
+          <span id="account"></span>
+          <time id="clock" aria-label="Pozostały czas sesji"></time>
+          <button type="button" id="logout">Wyloguj</button>
+        </div>
+      </header>
+      <form id="maintenance" class="card" method="post">
+        <h1>Nowe okno serwisowe</h1>
+        <div class="tabs" role="tablist" aria-label="Zakres okna">
+          <button type="button" id="hosts-tab" role="tab" aria-controls="hosts-panel" aria-selected="true">Hosty i grupy</button>
+          <button type="button" id="items-tab" role="tab" aria-controls="items-panel" aria-selected="false" tabindex="-1">Itemy</button>
+        </div>
+        <fieldset id="fields">
+          <section>
+            <label>Nazwa okna
+              <input id="name" required maxlength="128" placeholder="np. Aktualizacja serwerów">
+            </label>
+            <label id="tag-field" hidden>Wartość tagu DT
+              <input id="tag-value" maxlength="128" placeholder="np. serwis-bazy-01" autocomplete="off" spellcheck="false" disabled required>
+            </label>
+            <div class="dates">
+              <label>Początek
+                <input type="datetime-local" id="start" required>
+              </label>
+              <label>Koniec
+                <input type="datetime-local" id="end" required>
+              </label>
+            </div>
+            <small id="zone"></small>
+            <label>Opis (opcjonalnie)
+              <textarea id="description" rows="3" maxlength="2048"></textarea>
+            </label>
+            <div id="item-summary" hidden>
+              <h2>Wybrane itemy (<span id="item-count">0</span>)</h2>
+              <div id="selected-items" class="tags" aria-live="polite"></div>
+              <small>Najpierw powstanie okno z filtrem DT. Po potwierdzeniu przez Zabbix aplikacja doda tag do wybranych itemów. Po zakończeniu okna usuń ten tag ręcznie.</small>
+              <small>Okno obejmie zdarzenia z tym tagiem. Wcześniejsze problemy mogą pozostać aktywne.</small>
+            </div>
+          </section>
+          <section id="hosts-panel" role="tabpanel" aria-labelledby="hosts-tab">
+            <label for="targets">Hosty i grupy hostów</label>
+            <small>Wklej nazwy lub adresy IP oddzielone spacjami, przecinkami albo nowymi liniami. Walidacja uporządkuje listę.</small>
+            <textarea id="targets" rows="5" spellcheck="false" placeholder="10.20.30.40 serwer-www-01, serwer-www-02&#10;Linux servers"></textarea>
+            <button type="button" id="validate">Waliduj hosty</button>
+            <p id="validation" role="status"></p>
+            <h2>Wybrane hosty i grupy (<span id="count">0</span>)</h2>
+            <div id="selected" class="tags"></div>
+            <small id="hint">Tutaj pojawią się rozpoznane obiekty.</small>
+          </section>
+          <section id="items-panel" role="tabpanel" aria-labelledby="items-tab" hidden>
+            <div class="picker-heading">
+              <label for="host-search">1. Wybierz hosty (<span id="host-count">0</span>)</label>
+              <button type="button" id="reload-hosts">Odśwież</button>
+            </div>
+            <input id="host-search" type="search" placeholder="Nazwa hosta lub IP" autocomplete="off" spellcheck="false">
+            <div id="host-list" class="options" role="group" aria-label="Dostępne hosty"></div>
+            <div class="picker-heading">
+              <label for="item-search">2. Wybierz itemy</label>
+              <button type="button" id="clear-items">Wyczyść wybór</button>
+            </div>
+            <input id="item-search" type="search" placeholder="Host, nazwa lub klucz itemu" autocomplete="off" spellcheck="false">
+            <div id="item-list" class="options" role="group" aria-label="Dostępne itemy"></div>
+            <small id="picker-message" role="status"></small>
+          </section>
+        </fieldset>
+        <footer>
+          <p id="message" role="status"></p>
+          <button type="submit" class="primary" id="create" disabled>Utwórz okno serwisowe</button>
+        </footer>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const $ = id => document.getElementById(id);
+    let selected = new Map();
+    const sessionSeconds = 600;
+    let session = null;
+    let leaving = false;
+    let requestId = 0;
+    let itemMode = false;
+    let otherDraft = {};
+    let hostOptions = null;
+    let itemOptions = [];
+    let pickerRequest = 0;
+    let pickerBusy = false;
+    const filterHosts = new Set();
+    const chosenItems = new Map();
+    const hostQuery = { output: ["hostid", "host", "name"], selectInterfaces: ["ip"], editable: true };
+
+    class ZabbixRejection extends Error {}
+
+    async function api({ url, token }, method, params) {
+      const id = ++requestId;
+      const headers = { "Content-Type": "application/json-rpc" };
+      if (token) headers.Authorization = "Bearer " + token;
+
+      let response;
+      try {
+        response = await fetch(url, {
+          method: "POST", headers, credentials: "omit", redirect: "error",
+          keepalive: method === "user.logout",
+          signal: AbortSignal.timeout(20000),
+          body: JSON.stringify({ jsonrpc: "2.0", method, params, id })
+        });
+      } catch {
+        throw new Error("Brak połączenia z API. Sprawdź adres i certyfikat Zabbixa. Serwer musi też zezwalać na żądania z lokalnego pliku HTML (CORS).");
+      }
+      if (!response.ok) throw new Error("Błąd HTTP " + response.status);
+      const data = await response.json().catch(() => null);
+      if (data?.id !== id || data.jsonrpc !== "2.0") throw new Error("Nieprawidłowa odpowiedź API Zabbixa.");
+      if (data.error) {
+        const reason = data.error.data || data.error.message;
+        const expired = /session (expired|terminated)/i.test(reason);
+        if (method === "user.logout" && expired) return true;
+        if (token && token === session?.token && (expired || /not authori[sz]ed|re-login/i.test(reason))) {
+          disconnect("Sesja Zabbixa wygasła. Zaloguj się ponownie.", !expired);
+        }
+        if (typeof data.error.code === "number" && !("result" in data)) throw new ZabbixRejection(reason);
+        throw new Error(reason);
+      }
+      return data.result;
+    }
+
+    function localDate(date) {
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+
+    function emptyDraft() {
+      const now = Date.now();
+      return { name: "", description: "", start: localDate(new Date(now)), end: localDate(new Date(now + 3600000)) };
+    }
+
+    function resetMaintenance(all = false) {
+      if (all) {
+        $("maintenance").reset();
+        otherDraft = emptyDraft();
+        itemMode = false;
+        hostOptions = null;
+      }
+      if (all || !itemMode) {
+        $("targets").value = $("validation").textContent = "";
+        selected.clear();
+        renderSelected();
+      }
+      if (all || itemMode) {
+        $("tag-value").value = $("host-search").value = $("item-search").value = "";
+        clearItemSelection();
+      }
+      for (const [id, value] of Object.entries(emptyDraft())) $(id).value = value;
+      renderMode();
+    }
+
+    function showSession(next) {
+      session = next;
+      $("login").hidden = !!session;
+      $("panel").hidden = !session;
+      resetMaintenance(true);
+      $("account").textContent = session?.username || "";
+      if (session) {
+        $("login-message").textContent = "";
+        $("zone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone + " · Minimum 5 minut";
+      }
+    }
+
+    // Klucz rozdziela konta i serwery bez zapisywania loginu wprost.
+    async function tokenKey(url, username) {
+      const bytes = new TextEncoder().encode(JSON.stringify([url, username]));
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return "zkmi.token." + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function savedToken(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        throw new Error("Brak dostępu do localStorage. Sprawdź ustawienia pamięci przeglądarki dla tego pliku.");
+      }
+    }
+
+    async function endSession(client, revoke = true) {
+      if (revoke && await api(client, "user.logout", []) !== true) {
+        throw new Error("Zabbix nie potwierdził wylogowania.");
+      }
+      // Opóźniona odpowiedź starej karty nie może usunąć nowszego tokena.
+      if (savedToken(client.key) === client.token) localStorage.removeItem(client.key);
+    }
+
+    async function disconnect(message = "", revoke = true) {
+      const previous = session;
+      showSession(null);
+      $("login-message").textContent = message;
+      if (!previous) return;
+      try {
+        await endSession(previous, revoke);
+      } catch {
+        if (!session) $("login-message").textContent = "Nie potwierdzono wylogowania. Aplikacja ponowi próbę przy następnym logowaniu.";
+      }
+    }
+
+    function updateClock() {
+      if (!session) return;
+      const seconds = Math.ceil((session.expires - Date.now()) / 1000);
+      if (seconds <= 0) return disconnect("Sesja wygasła. Zaloguj się ponownie.");
+      $("clock").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    }
+
+    function apiUrl() {
+      const address = ZABBIX_SERVER.trim();
+      if (!address) throw new Error("Ustaw ZABBIX_SERVER w pliku Basic Zabcia.html.");
+      const url = new URL(address.includes("://") ? address : "https://" + address);
+      const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      if (url.protocol !== "https:" && !(local && url.protocol === "http:")) {
+        throw new Error("Podaj adres Zabbixa z HTTPS.");
+      }
+      if (url.username || url.password || url.search || url.hash) throw new Error("Podaj sam adres Zabbixa.");
+      const base = url.pathname.replace(/\/+$/, "");
+      url.pathname = base.endsWith("/api_jsonrpc.php") ? base : base + "/api_jsonrpc.php";
+      return url.href;
+    }
+
+    async function login(url, username, password, key) {
+      if (leaving) return;
+      // Zapisany token służy wyłącznie do zamknięcia poprzedniej sesji.
+      const previous = savedToken(key);
+      if (previous) {
+        try {
+          await endSession({ url, token: previous, key });
+        } catch {
+          throw new Error("Nie potwierdzono wylogowania poprzedniej sesji. Nowa sesja nie została utworzona. Spróbuj ponownie.");
+        }
+      }
+
+      if (leaving) return;
+      const token = await api({ url }, "user.login", { username, password });
+      if (typeof token !== "string" || !token) throw new Error("Zabbix nie zwrócił tokena.");
+      const current = { url, username, token, key, expires: Date.now() + sessionSeconds * 1000 };
+      try {
+        if (savedToken(key)) throw new Error("W innej karcie rozpoczęto sesję.");
+        localStorage.setItem(key, token);
+      } catch {
+        try {
+          await endSession(current);
+        } catch {
+          throw new Error("Nie udało się zapisać tokena ani potwierdzić zakończenia nowej sesji w Zabbixie.");
+        }
+        throw new Error("Nie udało się zapisać tokena. Nowa sesja została zamknięta. Sprawdź localStorage i pozostałe karty.");
+      }
+      if (leaving) return endSession(current);
+      showSession(current);
+      updateClock();
+    }
+
+    // Kolejkuj równoczesne operacje z kart tej samej przeglądarki, jeśli pozwala na to file://.
+    async function withLock(key, action) {
+      let started = false;
+      try {
+        if (navigator.locks) return await navigator.locks.request(key, () => {
+          started = true;
+          return action();
+        });
+      } catch (error) {
+        if (started || error.name !== "SecurityError") throw error;
+      }
+      return action();
+    }
+
+    $("login").onsubmit = async event => {
+      event.preventDefault();
+      const button = $("login").querySelector("button");
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = "Logowanie…";
+      $("login-message").textContent = "";
+      try {
+        const url = apiUrl();
+        const username = $("username").value.trim();
+        if (!username) throw new Error("Podaj login.");
+        const password = $("password").value;
+        const key = await tokenKey(url, username);
+        await withLock(key, () => login(url, username, password, key));
+      } catch (error) {
+        $("login-message").textContent = error.message;
+      } finally {
+        $("password").value = "";
+        button.disabled = false;
+        button.textContent = "Zaloguj się";
+      }
+    };
+
+    $("logout").onclick = () => disconnect();
+
+    window.addEventListener("storage", event => {
+      if (session && event.key === session.key && event.oldValue === session.token) {
+        showSession(null);
+        $("login-message").textContent = "Sesja została zakończona w innej karcie.";
+      }
+    });
+
+    function updateButtons() {
+      const busy = $("fields").disabled;
+      $("hosts-tab").disabled = $("items-tab").disabled = busy;
+      $("create").disabled = busy || (itemMode
+        ? pickerBusy || !itemOptions.length || !chosenItems.size
+        : !selected.size || !!$("targets").value.trim());
+    }
+
+    function renderMode() {
+      $("hosts-panel").hidden = itemMode;
+      $("items-panel").hidden = $("item-summary").hidden = $("tag-field").hidden = !itemMode;
+      $("tag-value").disabled = !itemMode;
+      for (const tab of [$("hosts-tab"), $("items-tab")]) {
+        const active = tab === $(itemMode ? "items-tab" : "hosts-tab");
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+      }
+      $("message").textContent = "";
+      $("create").textContent = itemMode ? "Utwórz okno dla itemów" : "Utwórz okno serwisowe";
+      updateButtons();
+    }
+
+    function switchMode(items) {
+      if (items === itemMode || $("fields").disabled) return;
+      for (const id of Object.keys(otherDraft)) {
+        [$(id).value, otherDraft[id]] = [otherDraft[id], $(id).value];
+      }
+      itemMode = items;
+      renderMode();
+      $(items ? "items-tab" : "hosts-tab").focus();
+      if (items && !hostOptions && !pickerBusy) return loadHosts();
+    }
+
+    $("hosts-tab").onclick = () => switchMode(false);
+    $("items-tab").onclick = () => switchMode(true);
+    $("hosts-tab").onkeydown = $("items-tab").onkeydown = event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      switchMode(event.key === "Home" ? false : event.key === "End" ? true : !itemMode);
+    };
+
+    function hostName(host) {
+      return host.name && host.name !== host.host ? host.name + " (" + host.host + ")" : host.host;
+    }
+
+    function renderOptions(kind, limit = 100) {
+      const hosts = kind === "host";
+      const list = $(kind + "-list");
+      const query = $(kind + "-search").value.trim().toLowerCase();
+      const rows = hosts ? hostOptions || [] : itemOptions;
+      const filtered = query ? rows.filter(row => row.search.includes(query)) : rows;
+      list.replaceChildren();
+      if (!filtered.length) {
+        const hint = document.createElement("small");
+        if (hosts && !hostOptions) hint.textContent = pickerBusy ? "Pobieranie hostów…" : "Brak listy hostów.";
+        else if (!hosts && !filterHosts.size) hint.textContent = "Najpierw wybierz hosty.";
+        else if (!hosts && pickerBusy) hint.textContent = "Pobieranie itemów…";
+        else hint.textContent = query ? "Brak wyników wyszukiwania." : "Brak dostępnych obiektów.";
+        list.append(hint);
+      }
+      for (const row of filtered.slice(0, limit)) {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = row.id;
+        box.checked = (hosts ? filterHosts : chosenItems).has(row.id);
+        box.disabled = !!row.lld;
+        box.onchange = () => {
+          if (hosts) {
+            if (box.checked) filterHosts.add(row.id);
+            else filterHosts.delete(row.id);
+            return loadItems();
+          }
+          if (box.checked && !row.lld) chosenItems.set(row.id, row);
+          else chosenItems.delete(row.id);
+          renderChosenItems();
+        };
+        label.title = row.key || row.label;
+        label.append(box, row.label + (row.lld ? " (LLD – tylko do odczytu)" : ""));
+        list.append(label);
+      }
+      if (filtered.length > limit) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.textContent = "Pokaż więcej (" + limit + " z " + filtered.length + ")";
+        more.onclick = () => renderOptions(kind, limit + 100);
+        list.append(more);
+      }
+    }
+
+    function renderChosenItems() {
+      $("host-count").textContent = filterHosts.size;
+      $("item-count").textContent = chosenItems.size;
+      $("selected-items").replaceChildren();
+      for (const [id, item] of chosenItems) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = item.label + " ×";
+        remove.title = "Usuń z wyboru · " + item.key;
+        remove.onclick = () => {
+          chosenItems.delete(id);
+          renderChosenItems();
+          renderOptions("item");
+        };
+        $("selected-items").append(remove);
+      }
+      updateButtons();
+    }
+
+    function clearItemSelection() {
+      pickerRequest++;
+      pickerBusy = false;
+      filterHosts.clear();
+      chosenItems.clear();
+      itemOptions = [];
+      $("picker-message").textContent = "";
+      $("reload-hosts").disabled = false;
+      renderChosenItems();
+      renderOptions("host");
+      renderOptions("item");
+    }
+
+    async function loadHosts() {
+      const request = ++pickerRequest;
+      pickerBusy = $("reload-hosts").disabled = true;
+      hostOptions = null;
+      itemOptions = [];
+      $("picker-message").textContent = "";
+      renderOptions("host");
+      renderOptions("item");
+      updateButtons();
+      try {
+        const rows = await api(session, "host.get", hostQuery);
+        if (request !== pickerRequest) return;
+        hostOptions = rows.map(host => {
+          const name = hostName(host);
+          const ips = (host.interfaces || []).map(i => i.ip).filter(Boolean);
+          const label = ips.length ? name + " · " + ips.join(", ") : name;
+          return { id: String(host.hostid), name, label, search: label.toLowerCase() };
+        }).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+        const available = new Set(hostOptions.map(host => host.id));
+        for (const id of filterHosts) if (!available.has(id)) filterHosts.delete(id);
+      } catch (error) {
+        if (request !== pickerRequest) return;
+        pickerBusy = $("reload-hosts").disabled = false;
+        $("picker-message").textContent = error.message + " Kliknij Odśwież.";
+        renderOptions("host");
+        renderOptions("item");
+        return;
+      }
+      $("reload-hosts").disabled = false;
+      renderOptions("host");
+      return loadItems();
+    }
+
+    async function loadItems() {
+      const request = ++pickerRequest;
+      for (const [id, item] of chosenItems) {
+        if (!filterHosts.has(item.hostid)) chosenItems.delete(id);
+      }
+      itemOptions = [];
+      pickerBusy = filterHosts.size > 0;
+      $("picker-message").textContent = "";
+      renderChosenItems();
+      renderOptions("item");
+      if (!filterHosts.size) return;
+      try {
+        const rows = await api(session, "item.get", {
+          hostids: [...filterHosts], editable: true, monitored: true,
+          output: ["itemid", "hostid", "name", "key_", "flags"], sortfield: ["name", "itemid"]
+        });
+        if (request !== pickerRequest) return;
+        const names = new Map(hostOptions.map(host => [host.id, host.name]));
+        itemOptions = rows.filter(row => filterHosts.has(String(row.hostid))).map(row => {
+          const hostid = String(row.hostid);
+          const label = names.get(hostid) + " – " + (row.name || row.key_);
+          return { id: String(row.itemid), hostid, label, key: row.key_, lld: String(row.flags) === "4",
+            search: (label + " " + row.key_).toLowerCase() };
+        });
+        const available = new Map(itemOptions.filter(i => !i.lld).map(i => [i.id, i]));
+        for (const id of chosenItems.keys()) {
+          if (available.has(id)) chosenItems.set(id, available.get(id));
+          else chosenItems.delete(id);
+        }
+      } catch (error) {
+        if (request !== pickerRequest) return;
+        $("picker-message").textContent = error.message + " Kliknij Odśwież.";
+      }
+      pickerBusy = false;
+      renderChosenItems();
+      renderOptions("item");
+    }
+
+    $("host-search").oninput = () => renderOptions("host");
+    $("item-search").oninput = () => renderOptions("item");
+    $("clear-items").onclick = clearItemSelection;
+    $("reload-hosts").onclick = loadHosts;
+
+    function renderSelected() {
+      $("count").textContent = selected.size;
+      $("hint").textContent = selected.size
+        ? "Kliknij obiekt, aby przenieść go z powrotem do pola."
+        : "Tutaj pojawią się rozpoznane obiekty.";
+      $("selected").replaceChildren();
+      for (const [key, target] of selected) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = target.type;
+        button.textContent = (target.type === "host" ? "Host · " : "Grupa · ") + target.name + " ×";
+        button.onclick = () => {
+          selected.delete(key);
+          $("targets").value = [$("targets").value, ...target.inputs].filter(Boolean).join("\n");
+          $("validation").textContent = "";
+          renderSelected();
+        };
+        $("selected").append(button);
+      }
+      updateButtons();
+    }
+
+    $("targets").oninput = () => {
+      $("validation").textContent = "";
+      updateButtons();
+    };
+
+    function normalize(value) {
+      const text = value.trim().toLowerCase();
+      if (text.includes(":") && /^[0-9a-f:.]+$/.test(text)) {
+        try { return new URL("http://[" + text + "]").hostname; } catch { /* To nie jest IPv6. */ }
+      }
+      return text;
+    }
+
+    function splitTargets(rows, matches, maxWords) {
+      const entries = new Map();
+      for (const row of rows) {
+        // Pełna nazwa z Zabbixa może sama zawierać spacje lub znaki specjalne.
+        if (matches.has(normalize(row))) {
+          entries.set(normalize(row), row);
+          continue;
+        }
+        for (const part of row.split(/[^\p{L}\p{M}\p{N}._:/ -]+/u)) {
+          const words = part.split(" ").filter(word => /[\p{L}\p{N}]/u.test(word));
+          for (let i = 0; i < words.length; i++) {
+            let name = words[i];
+            let candidate = name;
+            // Zachowaj najdłuższą znaną nazwę, np. „Linux servers” na liście hostów.
+            const end = Math.min(words.length, i + maxWords);
+            for (let j = i + 1; j < end; j++) {
+              candidate += " " + words[j];
+              if (matches.has(normalize(candidate))) {
+                name = candidate;
+                i = j;
+              }
+            }
+            entries.set(normalize(name), name);
+          }
+        }
+      }
+      return [...entries.values()];
+    }
+
+    function matchTargets(rows, hosts, groups) {
+      const matches = new Map();
+      let maxWords = 1;
+      function addAlias(alias, target) {
+        if (!alias) return;
+        const key = normalize(alias);
+        if (key.includes(" ")) maxWords = Math.max(maxWords, key.split(" ").length);
+        // Ta sama nazwa lub IP u różnych obiektów oznacza niejednoznaczny wpis.
+        if (!matches.has(key)) matches.set(key, target);
+        else if (matches.get(key) !== target) matches.set(key, null);
+      }
+      for (const host of hosts) {
+        const target = { type: "host", id: host.hostid, name: hostName(host) };
+        const aliases = [host.host, host.name, ...(host.interfaces || []).map(item => item.ip)];
+        for (const alias of aliases) addAlias(alias, target);
+      }
+      for (const group of groups) {
+        addAlias(group.name, { type: "group", id: group.groupid, name: group.name });
+      }
+
+      const lines = splitTargets(rows, matches, maxWords);
+      if (lines.length > 1000) throw new Error("Wpisz maksymalnie 1000 obiektów.");
+      // Zachowaj wcześniejsze wybory. Różne nazwy tego samego hosta dają jeden wpis.
+      const next = new Map(selected);
+      const remaining = [];
+      for (const line of lines) {
+        const target = matches.get(normalize(line));
+        if (!target) {
+          remaining.push(line);
+          continue;
+        }
+        const key = target.type + ":" + target.id;
+        const inputs = new Set(next.get(key)?.inputs);
+        inputs.add(line);
+        next.set(key, { ...target, inputs });
+      }
+      if (next.size > 1000) throw new Error("Wybierz maksymalnie 1000 hostów i grup.");
+      selected = next;
+      $("targets").value = remaining.join("\n");
+      $("validation").textContent = remaining.length
+        ? "W polu zostały nierozpoznane lub niejednoznaczne wpisy. Popraw je lub usuń."
+        : "";
+      renderSelected();
+    }
+
+    async function run(button, progress, action) {
+      updateClock();
+      const current = session;
+      if (!current || $("fields").disabled) return;
+      const label = button.textContent;
+      $("fields").disabled = $("logout").disabled = true;
+      updateButtons();
+      button.textContent = progress;
+      $("message").textContent = $("validation").textContent = "";
+      $("message").className = "";
+      try {
+        await action(current);
+      } catch (error) {
+        if (session === current) $("message").textContent = error.message;
+        else if (!session && error instanceof ItemWindowError) $("login-message").textContent = error.message;
+      } finally {
+        button.textContent = label;
+        $("fields").disabled = $("logout").disabled = false;
+        updateButtons();
+      }
+    }
+
+    $("validate").onclick = () => run($("validate"), "Sprawdzanie…", async current => {
+      const rows = $("targets").value
+        .replace(/\\[rnt]/g, "\n")
+        .replace(/[\u00ad\u200c\u200d\u2060\ufeff]/g, "")
+        .split(/[\r\n\t\u200b\u2028\u2029]+/)
+        .map(row => row.trim().replace(/\s+/g, " "))
+        .filter(Boolean);
+      $("targets").value = rows.join("\n");
+      if (!rows.length) throw new Error("Wpisz hosta lub grupę do walidacji.");
+      if (rows.length > 1000) throw new Error("Wpisz maksymalnie 1000 wierszy.");
+      const [hosts, groups] = await Promise.all([
+        api(current, "host.get", hostQuery),
+        api(current, "hostgroup.get", { output: ["groupid", "name"], editable: true })
+      ]);
+      if (session === current) matchTargets(rows, hosts, groups);
+    });
+
+    function timestamp(input) {
+      const date = new Date(input.value);
+      const seconds = date.getTime() / 1000;
+      if (!Number.isFinite(seconds) || seconds < 0 || seconds > 2147483647 || localDate(date) !== input.value) {
+        throw new Error("Sprawdź datę i godzinę. Zabbix obsługuje daty od 1970 do stycznia 2038.");
+      }
+      return seconds;
+    }
+
+    class ItemWindowError extends Error {}
+
+    function validId(id) {
+      return typeof id === "string" ? /^[1-9]\d*$/.test(id) : Number.isSafeInteger(id) && id > 0;
+    }
+
+    async function createWindow(current, params) {
+      if (current !== session || leaving || Date.now() >= current.expires) throw new Error("Sesja wygasła.");
+      try {
+        const result = await api(current, "maintenance.create", params);
+        const ids = result?.maintenanceids;
+        if (Array.isArray(ids) && ids.length === 1 && validId(ids[0])) return String(ids[0]);
+      } catch (error) {
+        if (error instanceof ZabbixRejection) throw error;
+      }
+      const message = "Brak potwierdzenia utworzenia okna. Przed ponowną próbą sprawdź listę okien w Zabbixie.";
+      if (params.tags) throw new ItemWindowError(message + " Nie wysłano zmian tagów.");
+      throw new Error(message);
+    }
+
+    function sameIds(ids, expected) {
+      return Array.isArray(ids) && ids.length === expected.size &&
+        new Set(ids.map(String)).size === expected.size && ids.every(id => validId(id) && expected.has(String(id)));
+    }
+
+    async function readChosenItems(current, items, includeTags) {
+      const rows = await api(current, "item.get", {
+        itemids: [...items.keys()], editable: true, monitored: true,
+        output: ["itemid", "hostid", "flags", "key_"],
+        ...(includeTags ? { selectTags: ["tag", "value"] } : {})
+      });
+      if (!Array.isArray(rows) || !sameIds(rows.map(row => row.itemid), items)) {
+        throw new Error("Lista itemów jest nieaktualna lub brakuje uprawnień do edycji. Odśwież wybór.");
+      }
+      for (const row of rows) {
+        const selectedItem = items.get(String(row.itemid));
+        if (String(row.flags) === "4" || String(row.hostid) !== selectedItem.hostid || row.key_ !== selectedItem.key) {
+          throw new Error("Item zmienił się lub pochodzi z LLD. Odśwież wybór.");
+        }
+      }
+      return rows;
+    }
+
+    async function createItemWindow(current, params, value) {
+      if (!value || value.length > 128) throw new Error("Podaj wartość tagu DT do 128 znaków.");
+      if (!chosenItems.size || chosenItems.size > 1000 || pickerBusy || !itemOptions.length) {
+        throw new Error("Wybierz od 1 do 1000 dostępnych itemów.");
+      }
+      const items = new Map(chosenItems);
+      const tag = { tag: "DT", value };
+      return withLock("zkmi.items." + current.url, async () => {
+        if (current !== session || leaving) return;
+        const matches = await api(current, "item.get", {
+          output: ["itemid"], tags: [{ ...tag, operator: 1 }], limit: 1
+        });
+        if (!Array.isArray(matches)) throw new Error("Nie udało się sprawdzić wartości DT.");
+        if (matches.length) throw new Error("Tag DT=" + value + " jest już używany. Podaj inną wartość.");
+        const rows = await readChosenItems(current, items, false);
+        const hostids = new Set(rows.map(row => String(row.hostid)));
+
+        // Pierwszy zapis to okno z dokładnym filtrem DT. Bez ID okna nie zmieniamy itemów.
+        $("create").textContent = "Tworzenie okna…";
+        const id = await createWindow(current, {
+          ...params, hosts: [...hostids].map(hostid => ({ hostid })),
+          tags_evaltype: 0, tags: [{ ...tag, operator: 0 }]
+        });
+        const info = "Okno ID " + id + " (DT=" + value + "). ";
+        let sent = false;
+        try {
+          if (session !== current || leaving || Date.now() >= current.expires) throw new Error("Sesja zakończona.");
+          $("create").textContent = "Dodawanie tagów…";
+          // item.update zastępuje cały zestaw tagów, więc czytamy je tuż przed zapisem.
+          const fresh = await readChosenItems(current, items, true);
+          const changes = fresh.map(row => {
+            if (!Array.isArray(row.tags) || row.tags.some(t => !t?.tag || typeof t.value !== "string")) {
+              throw new Error("Nie udało się odczytać istniejących tagów.");
+            }
+            if (row.tags.some(t => t.tag === "DT" && t.value === value)) {
+              throw new Error("Wartość DT została w międzyczasie zajęta.");
+            }
+            const tags = row.tags.map(t => ({ tag: t.tag, value: t.value }));
+            return { itemid: String(row.itemid), tags: [...tags, tag] };
+          });
+          if (session !== current || leaving || Date.now() >= current.expires) throw new Error("Sesja zakończona.");
+          sent = true;
+          const result = await api(current, "item.update", changes);
+          if (!sameIds(result?.itemids, items)) throw new Error("Brak potwierdzenia zmiany tagów.");
+          return id;
+        } catch (error) {
+          if (sent && !(error instanceof ZabbixRejection)) {
+            throw new ItemWindowError(info + "Nie potwierdzono zapisu tagów. Sprawdź okno i itemy w Zabbixie przed ponowną próbą.");
+          }
+          // Gdy tagi nie zostały wysłane lub Zabbix odmówił, wycofaj wyłącznie utworzone tutaj okno.
+          let removed = false;
+          try {
+            const result = await api(current, "maintenance.delete", [id]);
+            removed = sameIds(result?.maintenanceids, new Set([id]));
+          } catch { /* Poniżej podajemy ID do ręcznego sprawdzenia. */ }
+          const status = removed ? "Usunięto utworzone okno." : "Nie potwierdzono usunięcia okna. Sprawdź je w Zabbixie.";
+          throw new ItemWindowError(info + "Nie dodano tagów. " + status + " " + error.message);
+        }
+      });
+    }
+
+    $("maintenance").onsubmit = event => {
+      event.preventDefault();
+      const forItems = itemMode;
+      return run($("create"), forItems ? "Sprawdzanie itemów…" : "Tworzenie…", async current => {
+        const name = $("name").value.trim();
+        if (!name) throw new Error("Podaj nazwę okna.");
+        const start = timestamp($("start"));
+        const end = timestamp($("end"));
+        const period = end - start;
+        if (end * 1000 <= Date.now()) throw new Error("Koniec okna musi przypadać w przyszłości.");
+        if (period < 300) throw new Error("Okno musi trwać co najmniej 5 minut.");
+        if (period > 86399940) throw new Error("Okno jest zbyt długie dla Zabbixa.");
+
+        const params = {
+          name, description: $("description").value.trim(),
+          active_since: start, active_till: end, maintenance_type: 0,
+          timeperiods: [{ timeperiod_type: 0, start_date: start, period }]
+        };
+        let id;
+        const tagValue = $("tag-value").value.trim();
+        if (forItems) {
+          id = await createItemWindow(current, params, tagValue);
+        } else {
+          if (!selected.size || $("targets").value.trim()) throw new Error("Najpierw zwaliduj hosty i grupy.");
+          for (const { type, id } of selected.values()) {
+            if (type === "host") (params.hosts ??= []).push({ hostid: id });
+            else (params.groups ??= []).push({ groupid: id });
+          }
+          id = await createWindow(current, params);
+        }
+        if (session !== current) return;
+        resetMaintenance();
+        $("message").className = "success";
+        $("message").textContent = "Utworzono okno „" + name + "” (ID " + id + ")." +
+          (forItems ? " Dodano tag DT=" + tagValue + "." : "");
+      });
+    };
+
+    setInterval(updateClock, 1000);
+    document.addEventListener("visibilitychange", updateClock);
+    window.addEventListener("pageshow", () => { leaving = false; });
+    window.addEventListener("pagehide", () => {
+      leaving = true;
+      $("password").value = "";
+      if (session) disconnect();
+    });
+  </script>
+</body>
+</html>
