@@ -8,8 +8,6 @@
   <script>
     // IP lub nazwa serwera Zabbixa, opcjonalnie z portem i ścieżką.
     const ZABBIX_SERVER = "https://localhost:8443";
-    // Strefa harmonogramów cyklicznych musi odpowiadać strefie serwera Zabbix.
-    const ZABBIX_TIME_ZONE = "Europe/Warsaw";
   </script>
   <style>
     * { box-sizing: border-box; }
@@ -50,7 +48,7 @@
     header, #login .brand { margin-bottom: 24px; }
     .session { color: #c1c6d0; font-size: 14px; max-width: 100%; }
     #account { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    #clock { font-variant-numeric: tabular-nums; }
+    #clock, #local-clock, .time24 select { font-variant-numeric: tabular-nums; }
 
     h1 { font-size: 24px; letter-spacing: -.5px; margin: 0 0 24px; }
     h2, label { font-size: 14px; font-weight: 600; display: block; }
@@ -60,9 +58,25 @@
     fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
     .dates { gap: 12px; }
     .dates input { padding-inline: 8px; font-size: 14px; }
-    .dates label, fieldset section { min-width: 0; }
+    .dates > *, fieldset section { min-width: 0; }
     label + label, .dates, small + label { margin-top: 18px; }
     .dates label { margin: 0; }
+    .time24 {
+      position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      margin-top: 7px; border: 1px solid #424751; border-radius: 8px; background: #121419;
+    }
+    .time24::before, .time24::after {
+      content: ""; position: absolute; pointer-events: none; width: 6px; height: 6px;
+      border: solid #afb6c3; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+    }
+    .time24::before { left: 12px; }
+    .time24::after { right: 12px; }
+    .dates .time24 select {
+      appearance: none; min-width: 0; margin: 0; padding-inline: 4px; border: 0;
+      cursor: pointer; text-align: left; text-align-last: left;
+    }
+    .time24 select:first-child { text-align: right; text-align-last: right; }
+    .time24 select:hover { background: #2b3039; }
     input, textarea, select, button {
       font: inherit;
       font-weight: 400;
@@ -218,15 +232,19 @@
               <label id="tag-field" hidden>Wartość tagu DT
                 <input id="tag-value" maxlength="128" placeholder="np. serwis-bazy-01" autocomplete="off" spellcheck="false" disabled required>
               </label>
-              <div class="dates">
-                <label><span id="start-label">Początek</span>
-                  <input type="datetime-local" id="start" required>
-                </label>
-                <label><span id="end-label">Koniec</span>
-                  <input type="datetime-local" id="end" required>
-                </label>
+              <div class="dates" id="range">
+                <div>
+                  <label id="start-label" for="start">Początek</label>
+                  <input type="date" id="start" required>
+                  <div class="time24" id="start-time" role="group" aria-labelledby="start-label"></div>
+                </div>
+                <div>
+                  <label id="end-label" for="end">Koniec</label>
+                  <input type="date" id="end" required>
+                  <div class="time24" id="end-time" role="group" aria-labelledby="end-label"></div>
+                </div>
               </div>
-              <small id="zone"></small>
+              <small>Czas komputera <time id="local-clock"></time> · Minimum 5 minut</small>
               <fieldset id="schedule" hidden disabled>
                 <h2>Reguła powtarzania</h2>
                 <div class="dates">
@@ -268,17 +286,20 @@
                   <fieldset class="choices" id="month-weekdays"><legend>Dni tygodnia</legend></fieldset>
                 </div>
                 <div class="dates times">
-                  <label>Początek okna
-                    <input id="recurring-start-time" type="time" value="00:00" required>
-                  </label>
-                  <label>Koniec okna
-                    <input id="recurring-end-time" type="time" value="01:00" required>
-                  </label>
+                  <div>
+                    <label id="recurring-start-label" for="recurring-start-hour">Początek okna</label>
+                    <div class="time24" id="recurring-start-time" role="group" aria-labelledby="recurring-start-label"></div>
+                  </div>
+                  <div>
+                    <label id="recurring-end-label" for="recurring-end-hour">Koniec okna</label>
+                    <div class="time24" id="recurring-end-time" role="group" aria-labelledby="recurring-end-label"></div>
+                  </div>
                   <label>Dni do przodu
                     <input id="day-offset" type="number" min="0" max="999" value="0" required>
                   </label>
                 </div>
                 <small>Dla okna 23:00–01:00 wpisz 1 w polu „Dni do przodu”.</small>
+                <small>Zabbix uruchamia cykle według zegara serwera. Sprawdź, czy ma tę samą strefę czasową co komputer.</small>
                 <small id="preview" role="status"></small>
               </fieldset>
               <div id="details">
@@ -420,8 +441,37 @@
       return data.result;
     }
 
-    function localDate(date) {
-      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    // Natywne pola czasu w niektórych przeglądarkach wymuszają format AM/PM.
+    function addTimeFields(id, initialHour = 0) {
+      const box = $(id + "-time");
+      for (const [part, label, count, initial] of [
+        ["hour", "Godzina", 24, initialHour], ["minute", "Minuta", 60, 0]
+      ]) {
+        const select = document.createElement("select");
+        select.id = id + "-" + part;
+        select.setAttribute("aria-label", label);
+        for (let i = 0; i < count; i++) {
+          const value = String(i).padStart(2, "0");
+          select.add(new Option(value, value, i === initial, i === initial));
+        }
+        if (part === "minute") box.append(":");
+        box.append(select);
+      }
+    }
+
+    addTimeFields("start");
+    addTimeFields("end");
+    addTimeFields("recurring-start");
+    addTimeFields("recurring-end", 1);
+
+    function setLocalDateTime(id, date) {
+      $(id).valueAsNumber = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+      $(id + "-hour").selectedIndex = date.getHours();
+      $(id + "-minute").selectedIndex = date.getMinutes();
+    }
+
+    function timeOfDay(id) {
+      return Number($(id + "-hour").value) * 3600 + Number($(id + "-minute").value) * 60;
     }
 
     // Kolejność odpowiada bitom dayofweek i month w API Zabbixa.
@@ -494,10 +544,12 @@
         draftFields.forEach(([input, property], i) => { input[property] = draft.values[i]; });
       } else {
         $("maintenance").reset();
-        const now = Date.now();
-        const format = recurringMode ? serverDate : localDate;
-        $("start").value = format(new Date(now));
-        $("end").value = format(new Date(now + (recurringMode ? 30 * 86400000 : 3600000)));
+        const now = new Date();
+        const end = new Date(now);
+        if (recurringMode) end.setDate(end.getDate() + 30);
+        else end.setHours(end.getHours() + 1);
+        setLocalDateTime("start", now);
+        setLocalDateTime("end", end);
       }
       renderMode();
       renderSelected();
@@ -554,6 +606,7 @@
       if (!session) return;
       const seconds = Math.ceil((session.expires - Date.now()) / 1000);
       if (seconds <= 0) return disconnect("Sesja wygasła. Zaloguj się ponownie.");
+      $("local-clock").textContent = new Date().toTimeString().slice(0, 5);
       $("clock").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
     }
 
@@ -669,9 +722,6 @@
         : "Po zakończeniu okna usuń tag i okno w zakładce „Sprzątanie”.";
       $("start-label").textContent = recurringMode ? "Obowiązuje od" : "Początek";
       $("end-label").textContent = recurringMode ? "Obowiązuje do" : "Koniec";
-      $("zone").textContent = (recurringMode
-        ? "Czas serwera Zabbix · " + ZABBIX_TIME_ZONE
-        : Intl.DateTimeFormat().resolvedOptions().timeZone) + " · Minimum 5 minut";
       $("schedule").hidden = $("schedule").disabled = !recurringMode;
       $("no-data-field").hidden = $("no-data").disabled = !recurringMode || itemMode;
       $(recurringMode ? "objects" : "settings").append($("details"));
@@ -1026,26 +1076,13 @@
     });
 
     const DAY = 86400;
-    let serverClock;
-    try {
-      serverClock = new Intl.DateTimeFormat("en-GB", {
-        timeZone: ZABBIX_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-      });
-    } catch { /* Błędna strefa nie blokuje okien jednorazowych. */ }
 
-    function serverDate(date) {
-      if (!serverClock) return "";
-      const parts = Object.fromEntries(serverClock.formatToParts(date).map(p => [p.type, p.value]));
-      return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
-    }
-
-    // Czas ścienny zapisujemy roboczo jako UTC, aby liczyć dni kalendarzowe niezależnie od DST.
+    // Dni kalendarzowe liczymy według czasu komputera z przesunięciem dla danej daty.
     function wallTime(seconds) {
-      return Date.parse(serverDate(new Date(seconds * 1000)) + "Z") / 1000;
+      return seconds - new Date(seconds * 1000).getTimezoneOffset() * 60;
     }
 
-    function serverInstants(wall) {
+    function localInstants(wall) {
       // Przesunięcia przed i po zmianie czasu dają zero, jedną lub dwie realne chwile.
       const matches = new Set();
       for (const sample of [wall - DAY, wall + DAY]) {
@@ -1055,21 +1092,11 @@
       return [...matches].sort((a, b) => a - b);
     }
 
-    function timestamp(input) {
-      if (recurringMode && !serverClock) throw new Error("Sprawdź ustawienie ZABBIX_TIME_ZONE w pliku HTML.");
-      if (!input.value) throw new Error("Podaj obie daty i godziny.");
-      const date = new Date(input.value);
-      let seconds = date.getTime() / 1000;
-      if (recurringMode) {
-        const wall = input.valueAsNumber / 1000;
-        if (!Number.isFinite(wall) || wall < -DAY || wall > 2147483647 + DAY || wall % 60) {
-          throw new Error("Sprawdź datę i godzinę obowiązywania (1970–2038).");
-        }
-        seconds = serverInstants(wall)[0];
-        if (seconds === undefined) throw new Error("Podana godzina nie istnieje z powodu zmiany czasu.");
-      } else if (Number.isFinite(seconds) && localDate(date) !== input.value) {
-        throw new Error("Sprawdź datę i godzinę. Uwzględnij zmianę czasu.");
-      }
+    function timestamp(id) {
+      if (!$(id).value) throw new Error("Podaj obie daty i godziny.");
+      const wall = $(id).valueAsNumber / 1000 + timeOfDay(id);
+      const [seconds] = localInstants(wall);
+      if (seconds === undefined) throw new Error("Podana godzina nie istnieje z powodu zmiany czasu.");
       if (!Number.isFinite(seconds) || seconds < 0 || seconds > 2147483647) {
         throw new Error("Sprawdź datę i godzinę. Zabbix obsługuje daty od 1970 do stycznia 2038.");
       }
@@ -1095,11 +1122,8 @@
 
     function recurringRule() {
       const type = $("schedule-type").value;
-      const start = $("recurring-start-time").valueAsNumber / 1000;
-      const end = $("recurring-end-time").valueAsNumber / 1000;
-      if (![start, end].every(n => Number.isInteger(n) && n >= 0 && n < DAY && n % 60 === 0)) {
-        throw new Error("Podaj godzinę rozpoczęcia i zakończenia okna.");
-      }
+      const start = timeOfDay("recurring-start");
+      const end = timeOfDay("recurring-end");
       const period = numberField("day-offset") * DAY + end - start;
       if (period < 300) throw new Error("Każde wystąpienie musi trwać co najmniej 5 minut. Sprawdź też liczbę dni do przodu.");
       if (period > 86399940) throw new Error("Czas trwania okna jest zbyt długi dla Zabbixa.");
@@ -1134,7 +1158,7 @@
             if (new Date((day + 7) * DAY * 1000).getUTCMonth() === date.getUTCMonth()) continue;
           } else if (rule.every && Math.ceil(date.getUTCDate() / 7) !== rule.every) continue;
         }
-        for (const instant of serverInstants(day * DAY + rule.start_time)) {
+        for (const instant of localInstants(day * DAY + rule.start_time)) {
           if (instant >= threshold && instant < end) return instant;
         }
       }
@@ -1142,8 +1166,8 @@
     }
 
     function windowTiming() {
-      const start = timestamp($("start"));
-      const end = timestamp($("end"));
+      const start = timestamp("start");
+      const end = timestamp("end");
       if (end * 1000 <= Date.now()) throw new Error("Koniec okna musi przypadać w przyszłości.");
       if (end <= start) throw new Error("Koniec obowiązywania musi przypadać po początku.");
       if (recurringMode) {
@@ -1159,7 +1183,7 @@
     }
 
     const displayClock = new Intl.DateTimeFormat("pl-PL", {
-      timeZone: serverClock?.resolvedOptions().timeZone, dateStyle: "short", timeStyle: "short"
+      dateStyle: "short", timeStyle: "short", hourCycle: "h23"
     });
 
     function formatDate(seconds) {
@@ -1197,7 +1221,7 @@
       }
     }
 
-    $("schedule").oninput = $("start").oninput = $("end").oninput = updateSchedule;
+    $("schedule").oninput = $("range").oninput = updateSchedule;
 
     class ItemWindowError extends Error {}
 
@@ -1426,7 +1450,7 @@
       });
       $("cleanup-count").textContent = (filtered.length ? "Widoczne okna · " + filtered.length + " z " + cleanupRows.length
         : cleanupRows.length ? "Brak okien spełniających filtry." : "Brak okien do sprzątania.") +
-        " · " + displayClock.resolvedOptions().timeZone;
+        " · Czas komputera";
       const list = $("cleanup-list");
       list.replaceChildren();
       for (const row of filtered) {
