@@ -8,10 +8,13 @@
   <script>
     // IP lub nazwa serwera Zabbixa, opcjonalnie z portem i ścieżką.
     const ZABBIX_SERVER = "https://localhost:8443";
+    // Strefa harmonogramów cyklicznych musi odpowiadać strefie serwera Zabbix.
+    const ZABBIX_TIME_ZONE = "Europe/Warsaw";
   </script>
   <style>
     * { box-sizing: border-box; }
-    [hidden], p:empty { display: none; }
+    [hidden] { display: none !important; }
+    p:empty { display: none; }
 
     body {
       margin: 0;
@@ -53,14 +56,14 @@
     h2, label { font-size: 14px; font-weight: 600; display: block; }
     h2 { margin: 22px 0 8px; }
     small { display: block; margin-top: 6px; color: #afb6c3; font-size: 13px; }
-    fieldset, .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
+    #fields, .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; }
     fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
     .dates { gap: 12px; }
     .dates input { padding-inline: 8px; font-size: 14px; }
     .dates label, fieldset section { min-width: 0; }
     label + label, .dates, small + label { margin-top: 18px; }
     .dates label { margin: 0; }
-    input, textarea, button {
+    input, textarea, select, button {
       font: inherit;
       font-weight: 400;
       border: 1px solid #424751;
@@ -68,7 +71,7 @@
       padding: 10px 12px;
       color: inherit;
     }
-    input, textarea {
+    input, textarea, select {
       display: block;
       width: 100%;
       margin-top: 7px;
@@ -85,8 +88,49 @@
     #validate, #logout { padding: 8px 14px; font-size: 14px; }
     #validate { margin-top: 10px; }
     .tabs { display: flex; gap: 4px; background: #121419; padding: 4px; border-radius: 10px; margin-bottom: 24px; }
-    .tabs button { flex: 1; background: transparent; color: #afb6c3; border-color: transparent; font-size: 14px; }
+    .tabs button { flex: 1 1 auto; background: transparent; color: #afb6c3; border-color: transparent; font-size: 14px; }
     .tabs [aria-selected="true"] { background: #30343d; border-color: #484f5e; color: white; }
+    #details, #schedule, .choices, .toggle, #monthly-options > label { margin-top: 18px; }
+    #schedule { border-top: 1px solid #343841; }
+    #schedule h2 { font-size: 17px; margin: 16px 0 12px; }
+    #schedule .dates { margin-top: 12px; }
+    #schedule .times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #schedule input, #schedule select { min-height: 44px; }
+    #schedule select { padding-inline: 8px; }
+    .choices legend { padding: 0; font-size: 14px; font-weight: 600; }
+    .choices { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; padding-top: 7px; }
+    #months { grid-template-columns: repeat(6, 1fr); }
+    .choices label { position: relative; margin: 0; }
+    .choices input { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .choices span {
+      display: grid; place-items: center; min-height: 44px; font-size: 13px;
+      background: #121419; color: #c1c6d0; border: 1px solid #424751; border-radius: 8px;
+    }
+    .choices input:hover + span { border-color: #8892a6; }
+    .choices input:checked + span { color: white; border-color: #ed5257; background: #932028; }
+    .choices input:focus-visible + span { outline: 2px solid #aebfe2; outline-offset: 2px; }
+    .toggle { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+    .toggle input { width: 17px; height: 17px; margin: 0; accent-color: #ce1017; }
+    .toggle:has(:checked), .warning { color: #ffb6a1; }
+    #preview { background: #14171c; padding: 10px 12px; border-radius: 8px; margin-top: 16px; }
+    .filters { display: grid; grid-template-columns: 1fr 1fr 1.5fr auto; align-items: end; gap: 12px; }
+    .filters label { margin: 0; min-width: 0; }
+    .filters input, .filters select, .filters button { height: 45px; }
+    #cleanup-count { margin: 18px 0 8px; }
+    #cleanup-list { list-style: none; padding: 0; margin: 0; max-height: min(55vh, 640px); overflow: auto; }
+    #cleanup-list li {
+      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; gap: 18px;
+      align-items: center; padding: 16px 8px 16px 0; border-top: 1px solid #343841; overflow-wrap: anywhere;
+      content-visibility: auto; contain-intrinsic-size: auto 105px;
+    }
+    #cleanup-list small { margin-top: 4px; }
+    #cleanup-list button { font-size: 14px; padding: 8px 14px; color: #ffc0c0; }
+    #cleanup-list button:hover:enabled { background: #73222b; color: white; }
+    .item-kind { color: #a6d6ff; font-weight: 600; }
+    .window-status { font-size: 14px; }
+    .expired { color: #adb6c5; }
+    .current { color: #8edbad; }
+    .planned { color: #e8ca85; }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow: auto; }
     .tags button { max-width: 100%; font-size: 13px; padding: 5px 9px; overflow-wrap: anywhere; text-align: left; }
     #selected .group { color: #a6d6ff; border-color: #405d7a; }
@@ -109,11 +153,24 @@
 
     @media (max-width: 980px) {
       main { max-width: 600px; }
-      fieldset { grid-template-columns: 1fr; gap: 24px; }
+      #fields { grid-template-columns: 1fr; gap: 24px; }
+      .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #cleanup-tab { grid-column: span 2; }
+      .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #cleanup-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+      #cleanup-list button { grid-column: 2; grid-row: 1 / span 2; }
     }
     @media (max-width: 540px) {
       .dates { grid-template-columns: 1fr; }
-      input, textarea, .dates input { font-size: 16px; }
+      input, textarea, select, .dates input { font-size: 16px; }
+      .tabs button { padding: 8px 4px; font-size: 13px; }
+      #schedule .dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .times label:last-child { grid-column: span 2; }
+      .choices { gap: 3px; }
+      .choices span { font-size: 12px; }
+      .filters { grid-template-columns: 1fr; }
+      #cleanup-list li { grid-template-columns: 1fr; }
+      #cleanup-list button { grid-column: auto; grid-row: auto; margin-top: 4px; }
       footer button { width: 100%; }
       h1 { font-size: 21px; }
     }
@@ -143,70 +200,165 @@
           <button type="button" id="logout">Wyloguj</button>
         </div>
       </header>
-      <form id="maintenance" class="card" method="post">
-        <h1>Nowe okno serwisowe</h1>
-        <div class="tabs" role="tablist" aria-label="Zakres okna">
-          <button type="button" id="hosts-tab" role="tab" aria-controls="hosts-panel" aria-selected="true">Hosty i grupy</button>
-          <button type="button" id="items-tab" role="tab" aria-controls="items-panel" aria-selected="false" tabindex="-1">Itemy</button>
+      <section class="card">
+        <h1 id="form-title">Nowe okno serwisowe</h1>
+        <div class="tabs" role="tablist" aria-label="Rodzaj okna">
+          <button type="button" id="hosts-tab" role="tab" aria-controls="maintenance" aria-selected="true">Hosty i grupy</button>
+          <button type="button" id="items-tab" role="tab" aria-controls="maintenance" aria-selected="false" tabindex="-1">Itemy</button>
+          <button type="button" id="recurring-tab" role="tab" aria-controls="maintenance" aria-selected="false" tabindex="-1">Okna cykliczne</button>
+          <button type="button" id="recurring-items-tab" role="tab" aria-controls="maintenance" aria-selected="false" tabindex="-1">Okna cykliczne na itemy</button>
+          <button type="button" id="cleanup-tab" role="tab" aria-controls="cleanup-panel" aria-selected="false" tabindex="-1">Sprzątanie</button>
         </div>
-        <fieldset id="fields">
-          <section>
-            <label>Nazwa okna
-              <input id="name" required maxlength="128" placeholder="np. Aktualizacja serwerów">
-            </label>
-            <label id="tag-field" hidden>Wartość tagu DT
-              <input id="tag-value" maxlength="128" placeholder="np. serwis-bazy-01" autocomplete="off" spellcheck="false" disabled required>
-            </label>
-            <div class="dates">
-              <label>Początek
-                <input type="datetime-local" id="start" required>
+        <form id="maintenance" role="tabpanel" aria-labelledby="hosts-tab" method="post">
+          <fieldset id="fields">
+            <section id="settings">
+              <label>Nazwa okna
+                <input id="name" required maxlength="128" placeholder="np. Aktualizacja serwerów">
               </label>
-              <label>Koniec
-                <input type="datetime-local" id="end" required>
+              <label id="tag-field" hidden>Wartość tagu DT
+                <input id="tag-value" maxlength="128" placeholder="np. serwis-bazy-01" autocomplete="off" spellcheck="false" disabled required>
               </label>
+              <div class="dates">
+                <label><span id="start-label">Początek</span>
+                  <input type="datetime-local" id="start" required>
+                </label>
+                <label><span id="end-label">Koniec</span>
+                  <input type="datetime-local" id="end" required>
+                </label>
+              </div>
+              <small id="zone"></small>
+              <fieldset id="schedule" hidden disabled>
+                <h2>Reguła powtarzania</h2>
+                <div class="dates">
+                  <label>Rodzaj cyklu
+                    <select id="schedule-type">
+                      <option value="daily">Codzienny</option>
+                      <option value="weekly" selected>Tygodniowy</option>
+                      <option value="monthly">Miesięczny</option>
+                    </select>
+                  </label>
+                  <label id="daily-field" hidden>Co ile dni
+                    <input id="daily-every" type="number" min="1" max="999" value="1" required>
+                  </label>
+                  <label id="weekly-field">Co ile tygodni
+                    <input id="weekly-every" type="number" min="1" max="99" value="1" required>
+                  </label>
+                  <label id="monthly-field" hidden>Wybór dnia
+                    <select id="monthly-mode">
+                      <option value="day">Dzień miesiąca</option>
+                      <option value="weekday">Tydzień i dzień</option>
+                    </select>
+                  </label>
+                </div>
+                <fieldset class="choices" id="weekdays"><legend>Dni tygodnia</legend></fieldset>
+                <div id="monthly-options" hidden>
+                  <fieldset class="choices" id="months"><legend>Miesiące</legend></fieldset>
+                  <label id="month-day-field">Dzień miesiąca
+                    <input id="month-day" type="number" min="1" max="31" value="1" required>
+                  </label>
+                  <label id="month-week-field" hidden>Tydzień miesiąca
+                    <select id="month-week">
+                      <option value="1">Pierwszy</option>
+                      <option value="2">Drugi</option>
+                      <option value="3">Trzeci</option>
+                      <option value="4">Czwarty</option>
+                      <option value="5">Ostatni</option>
+                    </select>
+                  </label>
+                  <fieldset class="choices" id="month-weekdays"><legend>Dni tygodnia</legend></fieldset>
+                </div>
+                <div class="dates times">
+                  <label>Początek okna
+                    <input id="recurring-start-time" type="time" value="00:00" required>
+                  </label>
+                  <label>Koniec okna
+                    <input id="recurring-end-time" type="time" value="01:00" required>
+                  </label>
+                  <label>Dni do przodu
+                    <input id="day-offset" type="number" min="0" max="999" value="0" required>
+                  </label>
+                </div>
+                <small>Dla okna 23:00–01:00 wpisz 1 w polu „Dni do przodu”.</small>
+                <small id="preview" role="status"></small>
+              </fieldset>
+              <div id="details">
+                <label>Opis (opcjonalnie)
+                  <textarea id="description" rows="3" maxlength="2048"></textarea>
+                </label>
+                <div id="item-summary" hidden>
+                  <h2>Wybrane itemy (<span id="item-count">0</span>)</h2>
+                  <div id="selected-items" class="tags" aria-live="polite"></div>
+                  <small>Najpierw powstanie okno z filtrem DT. Po potwierdzeniu przez Zabbix aplikacja doda tag do wybranych itemów. <span id="tag-reminder"></span></small>
+                  <small>Okno obejmie zdarzenia z tym tagiem. Wcześniejsze problemy mogą pozostać aktywne.</small>
+                </div>
+              </div>
+            </section>
+            <section id="objects">
+              <div id="hosts-panel">
+                <label for="targets">Hosty i grupy hostów</label>
+                <small>Wklej nazwy lub adresy IP oddzielone spacjami, przecinkami albo nowymi liniami. Walidacja uporządkuje listę.</small>
+                <textarea id="targets" rows="5" spellcheck="false" placeholder="10.20.30.40 serwer-www-01, serwer-www-02&#10;Linux servers"></textarea>
+                <button type="button" id="validate">Waliduj hosty</button>
+                <p id="validation" role="status"></p>
+                <h2>Wybrane hosty i grupy (<span id="count">0</span>)</h2>
+                <div id="selected" class="tags"></div>
+                <small id="hint">Tutaj pojawią się rozpoznane obiekty.</small>
+                <label class="toggle" id="no-data-field" hidden>
+                  <input type="checkbox" id="no-data"> Nie zbieraj danych w trakcie każdego wystąpienia
+                </label>
+              </div>
+              <div id="items-panel" hidden>
+                <div class="picker-heading">
+                  <label for="host-search">1. Wybierz hosty (<span id="host-count">0</span>)</label>
+                  <button type="button" id="reload-hosts">Odśwież</button>
+                </div>
+                <input id="host-search" type="search" placeholder="Nazwa hosta lub IP" autocomplete="off" spellcheck="false">
+                <div id="host-list" class="options" role="group" aria-label="Dostępne hosty"></div>
+                <div class="picker-heading">
+                  <label for="item-search">2. Wybierz itemy</label>
+                  <button type="button" id="clear-items">Wyczyść wybór</button>
+                </div>
+                <input id="item-search" type="search" placeholder="Host, nazwa lub klucz itemu" autocomplete="off" spellcheck="false">
+                <div id="item-list" class="options" role="group" aria-label="Dostępne itemy"></div>
+                <small id="picker-message" role="status"></small>
+              </div>
+            </section>
+          </fieldset>
+          <footer>
+            <p id="message" role="status"></p>
+            <button type="submit" class="primary" id="create" disabled>Utwórz okno serwisowe</button>
+          </footer>
+        </form>
+        <section id="cleanup-panel" role="tabpanel" aria-labelledby="cleanup-tab" hidden>
+          <fieldset id="cleanup-controls">
+            <div class="filters">
+              <label>Rodzaj okna
+                <select id="cleanup-filter">
+                  <option value="all">Wszystkie</option>
+                  <option value="items">Na itemy</option>
+                  <option value="hosts">Hosty i grupy</option>
+                </select>
+              </label>
+              <label>Status
+                <select id="cleanup-status">
+                  <option value="all">Wszystkie</option>
+                  <option value="expired">Zakończone</option>
+                  <option value="current">Obowiązujące</option>
+                  <option value="planned">Zaplanowane</option>
+                </select>
+              </label>
+              <label>Szukaj
+                <input id="cleanup-search" type="search" placeholder="Nazwa, ID, host, grupa lub DT" autocomplete="off">
+              </label>
+              <button type="button" id="cleanup-refresh">Odśwież</button>
             </div>
-            <small id="zone"></small>
-            <label>Opis (opcjonalnie)
-              <textarea id="description" rows="3" maxlength="2048"></textarea>
-            </label>
-            <div id="item-summary" hidden>
-              <h2>Wybrane itemy (<span id="item-count">0</span>)</h2>
-              <div id="selected-items" class="tags" aria-live="polite"></div>
-              <small>Najpierw powstanie okno z filtrem DT. Po potwierdzeniu przez Zabbix aplikacja doda tag do wybranych itemów. Po zakończeniu okna usuń ten tag ręcznie.</small>
-              <small>Okno obejmie zdarzenia z tym tagiem. Wcześniejsze problemy mogą pozostać aktywne.</small>
-            </div>
-          </section>
-          <section id="hosts-panel" role="tabpanel" aria-labelledby="hosts-tab">
-            <label for="targets">Hosty i grupy hostów</label>
-            <small>Wklej nazwy lub adresy IP oddzielone spacjami, przecinkami albo nowymi liniami. Walidacja uporządkuje listę.</small>
-            <textarea id="targets" rows="5" spellcheck="false" placeholder="10.20.30.40 serwer-www-01, serwer-www-02&#10;Linux servers"></textarea>
-            <button type="button" id="validate">Waliduj hosty</button>
-            <p id="validation" role="status"></p>
-            <h2>Wybrane hosty i grupy (<span id="count">0</span>)</h2>
-            <div id="selected" class="tags"></div>
-            <small id="hint">Tutaj pojawią się rozpoznane obiekty.</small>
-          </section>
-          <section id="items-panel" role="tabpanel" aria-labelledby="items-tab" hidden>
-            <div class="picker-heading">
-              <label for="host-search">1. Wybierz hosty (<span id="host-count">0</span>)</label>
-              <button type="button" id="reload-hosts">Odśwież</button>
-            </div>
-            <input id="host-search" type="search" placeholder="Nazwa hosta lub IP" autocomplete="off" spellcheck="false">
-            <div id="host-list" class="options" role="group" aria-label="Dostępne hosty"></div>
-            <div class="picker-heading">
-              <label for="item-search">2. Wybierz itemy</label>
-              <button type="button" id="clear-items">Wyczyść wybór</button>
-            </div>
-            <input id="item-search" type="search" placeholder="Host, nazwa lub klucz itemu" autocomplete="off" spellcheck="false">
-            <div id="item-list" class="options" role="group" aria-label="Dostępne itemy"></div>
-            <small id="picker-message" role="status"></small>
-          </section>
-        </fieldset>
-        <footer>
-          <p id="message" role="status"></p>
-          <button type="submit" class="primary" id="create" disabled>Utwórz okno serwisowe</button>
-        </footer>
-      </form>
+            <small>W oknach na itemy „Sprzątaj” najpierw usuwa wskazany tag DT z itemów, a potem okno. W pozostałych usuwa tylko okno.</small>
+            <p id="cleanup-message" role="status"></p>
+            <small id="cleanup-count" aria-live="polite"></small>
+            <ul id="cleanup-list" aria-label="Okna serwisowe"></ul>
+          </fieldset>
+        </section>
+      </section>
     </section>
   </main>
 
@@ -219,14 +371,19 @@
     let session = null;
     let leaving = false;
     let requestId = 0;
+    const tabs = [...document.querySelectorAll(".tabs button")];
+    let activeTab = tabs[0];
     let itemMode = false;
-    let otherDraft = {};
+    let recurringMode = false;
+    const drafts = new Map();
     let hostOptions = null;
     let itemOptions = [];
     let pickerRequest = 0;
     let pickerBusy = false;
-    const filterHosts = new Set();
-    const chosenItems = new Map();
+    let filterHosts = new Set();
+    let chosenItems = new Map();
+    let cleanupRows = [];
+    let cleanupRequest = 0;
     const hostQuery = { output: ["hostid", "host", "name"], selectInterfaces: ["ip"], editable: true };
 
     class ZabbixRejection extends Error {}
@@ -267,29 +424,86 @@
       return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     }
 
-    function emptyDraft() {
-      const now = Date.now();
-      return { name: "", description: "", start: localDate(new Date(now)), end: localDate(new Date(now + 3600000)) };
+    // Kolejność odpowiada bitom dayofweek i month w API Zabbixa.
+    function addChoices(id, names) {
+      names.forEach((name, index) => {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = 1 << index;
+        const caption = document.createElement("span");
+        caption.textContent = name;
+        label.append(box, caption);
+        $(id).append(label);
+      });
     }
+
+    for (const id of ["weekdays", "month-weekdays"]) {
+      addChoices(id, ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nie"]);
+    }
+    addChoices("months", ["Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"]);
+
+    // Stałe pola formularza. Dynamiczne listy hostów i itemów mają osobny stan.
+    const draftFields = [...$("fields").querySelectorAll("input, textarea, select")].map(
+      input => [input, input.type === "checkbox" ? "checked" : "value"]
+    );
 
     function resetMaintenance(all = false) {
       if (all) {
-        $("maintenance").reset();
-        otherDraft = emptyDraft();
-        itemMode = false;
+        drafts.clear();
+        activeTab = tabs[0];
         hostOptions = null;
+        $("cleanup-filter").value = $("cleanup-status").value = "all";
+        $("cleanup-search").value = "";
       }
-      if (all || !itemMode) {
-        $("targets").value = $("validation").textContent = "";
-        selected.clear();
-        renderSelected();
+      drafts.delete(activeTab);
+      restoreDraft();
+    }
+
+    function restoreDraft() {
+      const draft = drafts.get(activeTab);
+      const cleanup = activeTab === $("cleanup-tab");
+      $("maintenance").hidden = cleanup;
+      $("cleanup-panel").hidden = !cleanup;
+      for (const tab of tabs) {
+        const active = tab === activeTab;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
       }
-      if (all || itemMode) {
-        $("tag-value").value = $("host-search").value = $("item-search").value = "";
-        clearItemSelection();
+      itemMode = activeTab === $("items-tab") || activeTab === $("recurring-items-tab");
+      recurringMode = activeTab === $("recurring-tab") || activeTab === $("recurring-items-tab");
+      // Odpowiedź rozpoczęta w innej zakładce nie może zmienić bieżącego wyboru.
+      pickerRequest++;
+      cleanupRequest++;
+      cleanupRows = [];
+      $("cleanup-list").replaceChildren();
+      $("cleanup-message").textContent = $("cleanup-count").textContent = "";
+      if (cleanup) {
+        $("form-title").textContent = "Sprzątanie okien serwisowych";
+        return;
       }
-      for (const [id, value] of Object.entries(emptyDraft())) $(id).value = value;
+      pickerBusy = $("reload-hosts").disabled = false;
+      itemOptions = [];
+      $("picker-message").textContent = "";
+      $("validation").textContent = draft?.validation || "";
+      selected = draft?.selected ?? new Map();
+      filterHosts = draft?.filterHosts ?? new Set();
+      chosenItems = draft?.chosenItems ?? new Map();
+      if (hostOptions && filterHosts.size) pruneHostSelection();
+      if (draft) {
+        draftFields.forEach(([input, property], i) => { input[property] = draft.values[i]; });
+      } else {
+        $("maintenance").reset();
+        const now = Date.now();
+        const format = recurringMode ? serverDate : localDate;
+        $("start").value = format(new Date(now));
+        $("end").value = format(new Date(now + (recurringMode ? 30 * 86400000 : 3600000)));
+      }
       renderMode();
+      renderSelected();
+      renderChosenItems();
+      renderOptions("host");
+      renderOptions("item");
     }
 
     function showSession(next) {
@@ -298,10 +512,7 @@
       $("panel").hidden = !session;
       resetMaintenance(true);
       $("account").textContent = session?.username || "";
-      if (session) {
-        $("login-message").textContent = "";
-        $("zone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone + " · Minimum 5 minut";
-      }
+      if (session) $("login-message").textContent = "";
     }
 
     // Klucz rozdziela konta i serwery bez zapisywania loginu wprost.
@@ -440,43 +651,69 @@
 
     function updateButtons() {
       const busy = $("fields").disabled;
-      $("hosts-tab").disabled = $("items-tab").disabled = busy;
+      for (const tab of tabs) tab.disabled = busy;
       $("create").disabled = busy || (itemMode
         ? pickerBusy || !itemOptions.length || !chosenItems.size
         : !selected.size || !!$("targets").value.trim());
     }
 
     function renderMode() {
+      $("form-title").textContent = recurringMode
+        ? "Nowe okno cykliczne " + (itemMode ? "dla itemów" : "dla hostów i grup")
+        : "Nowe okno serwisowe";
       $("hosts-panel").hidden = itemMode;
       $("items-panel").hidden = $("item-summary").hidden = $("tag-field").hidden = !itemMode;
       $("tag-value").disabled = !itemMode;
-      for (const tab of [$("hosts-tab"), $("items-tab")]) {
-        const active = tab === $(itemMode ? "items-tab" : "hosts-tab");
-        tab.setAttribute("aria-selected", String(active));
-        tab.tabIndex = active ? 0 : -1;
-      }
+      $("tag-reminder").textContent = recurringMode
+        ? "Po zakończeniu całego cyklu usuń tag i okno w zakładce „Sprzątanie”."
+        : "Po zakończeniu okna usuń tag i okno w zakładce „Sprzątanie”.";
+      $("start-label").textContent = recurringMode ? "Obowiązuje od" : "Początek";
+      $("end-label").textContent = recurringMode ? "Obowiązuje do" : "Koniec";
+      $("zone").textContent = (recurringMode
+        ? "Czas serwera Zabbix · " + ZABBIX_TIME_ZONE
+        : Intl.DateTimeFormat().resolvedOptions().timeZone) + " · Minimum 5 minut";
+      $("schedule").hidden = $("schedule").disabled = !recurringMode;
+      $("no-data-field").hidden = $("no-data").disabled = !recurringMode || itemMode;
+      $(recurringMode ? "objects" : "settings").append($("details"));
+      if (recurringMode) updateSchedule();
+      $("maintenance").setAttribute("aria-labelledby", activeTab.id);
       $("message").textContent = "";
-      $("create").textContent = itemMode ? "Utwórz okno dla itemów" : "Utwórz okno serwisowe";
+      $("create").textContent = recurringMode
+        ? "Utwórz okno cykliczne" + (itemMode ? " dla itemów" : "")
+        : itemMode ? "Utwórz okno dla itemów" : "Utwórz okno serwisowe";
       updateButtons();
     }
 
-    function switchMode(items) {
-      if (items === itemMode || $("fields").disabled) return;
-      for (const id of Object.keys(otherDraft)) {
-        [$(id).value, otherDraft[id]] = [otherDraft[id], $(id).value];
+    function switchMode(tab) {
+      if (tab === activeTab || $("fields").disabled) return;
+      if (activeTab !== $("cleanup-tab")) {
+        drafts.set(activeTab, {
+          values: draftFields.map(([input, property]) => input[property]),
+          selected, filterHosts, chosenItems, validation: $("validation").textContent
+        });
       }
-      itemMode = items;
-      renderMode();
-      $(items ? "items-tab" : "hosts-tab").focus();
-      if (items && !hostOptions && !pickerBusy) return loadHosts();
+      activeTab = tab;
+      restoreDraft();
+      tab.focus();
+      if (tab === $("cleanup-tab")) return loadCleanup();
+      if (itemMode) return hostOptions ? loadItems() : loadHosts();
     }
 
-    $("hosts-tab").onclick = () => switchMode(false);
-    $("items-tab").onclick = () => switchMode(true);
-    $("hosts-tab").onkeydown = $("items-tab").onkeydown = event => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      switchMode(event.key === "Home" ? false : event.key === "End" ? true : !itemMode);
+    tabs.forEach((tab, index) => {
+      tab.onclick = () => switchMode(tab);
+      tab.onkeydown = event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = index + (event.key === "ArrowLeft" ? -1 : 1);
+        switchMode(event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1)
+          : tabs[(next + tabs.length) % tabs.length]);
+      };
+    });
+
+    $("no-data").onchange = event => {
+      if (event.target.checked && !confirm("Wyłączyć zbieranie danych dla wybranych hostów i grup podczas każdego wystąpienia okna?")) {
+        event.target.checked = false;
+      }
     };
 
     function hostName(host) {
@@ -560,6 +797,11 @@
       renderOptions("item");
     }
 
+    function pruneHostSelection() {
+      const available = new Set(hostOptions.map(host => host.id));
+      for (const id of filterHosts) if (!available.has(id)) filterHosts.delete(id);
+    }
+
     async function loadHosts() {
       const request = ++pickerRequest;
       pickerBusy = $("reload-hosts").disabled = true;
@@ -578,8 +820,7 @@
           const label = ips.length ? name + " · " + ips.join(", ") : name;
           return { id: String(host.hostid), name, label, search: label.toLowerCase() };
         }).sort((a, b) => a.name.localeCompare(b.name, "pl"));
-        const available = new Set(hostOptions.map(host => host.id));
-        for (const id of filterHosts) if (!available.has(id)) filterHosts.delete(id);
+        pruneHostSelection();
       } catch (error) {
         if (request !== pickerRequest) return;
         pickerBusy = $("reload-hosts").disabled = false;
@@ -745,24 +986,24 @@
       renderSelected();
     }
 
-    async function run(button, progress, action) {
+    async function run(button, progress, action, feedback = $("message")) {
       updateClock();
       const current = session;
       if (!current || $("fields").disabled) return;
       const label = button.textContent;
-      $("fields").disabled = $("logout").disabled = true;
+      $("fields").disabled = $("cleanup-controls").disabled = $("logout").disabled = true;
       updateButtons();
       button.textContent = progress;
-      $("message").textContent = $("validation").textContent = "";
-      $("message").className = "";
+      feedback.textContent = $("validation").textContent = "";
+      feedback.className = "";
       try {
         await action(current);
       } catch (error) {
-        if (session === current) $("message").textContent = error.message;
+        if (session === current) feedback.textContent = error.message;
         else if (!session && error instanceof ItemWindowError) $("login-message").textContent = error.message;
       } finally {
         button.textContent = label;
-        $("fields").disabled = $("logout").disabled = false;
+        $("fields").disabled = $("cleanup-controls").disabled = $("logout").disabled = false;
         updateButtons();
       }
     }
@@ -784,14 +1025,179 @@
       if (session === current) matchTargets(rows, hosts, groups);
     });
 
+    const DAY = 86400;
+    let serverClock;
+    try {
+      serverClock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: ZABBIX_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      });
+    } catch { /* Błędna strefa nie blokuje okien jednorazowych. */ }
+
+    function serverDate(date) {
+      if (!serverClock) return "";
+      const parts = Object.fromEntries(serverClock.formatToParts(date).map(p => [p.type, p.value]));
+      return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
+    }
+
+    // Czas ścienny zapisujemy roboczo jako UTC, aby liczyć dni kalendarzowe niezależnie od DST.
+    function wallTime(seconds) {
+      return Date.parse(serverDate(new Date(seconds * 1000)) + "Z") / 1000;
+    }
+
+    function serverInstants(wall) {
+      // Przesunięcia przed i po zmianie czasu dają zero, jedną lub dwie realne chwile.
+      const matches = new Set();
+      for (const sample of [wall - DAY, wall + DAY]) {
+        const instant = wall - (wallTime(sample) - sample);
+        if (wallTime(instant) === wall) matches.add(instant);
+      }
+      return [...matches].sort((a, b) => a - b);
+    }
+
     function timestamp(input) {
+      if (recurringMode && !serverClock) throw new Error("Sprawdź ustawienie ZABBIX_TIME_ZONE w pliku HTML.");
+      if (!input.value) throw new Error("Podaj obie daty i godziny.");
       const date = new Date(input.value);
-      const seconds = date.getTime() / 1000;
-      if (!Number.isFinite(seconds) || seconds < 0 || seconds > 2147483647 || localDate(date) !== input.value) {
+      let seconds = date.getTime() / 1000;
+      if (recurringMode) {
+        const wall = input.valueAsNumber / 1000;
+        if (!Number.isFinite(wall) || wall < -DAY || wall > 2147483647 + DAY || wall % 60) {
+          throw new Error("Sprawdź datę i godzinę obowiązywania (1970–2038).");
+        }
+        seconds = serverInstants(wall)[0];
+        if (seconds === undefined) throw new Error("Podana godzina nie istnieje z powodu zmiany czasu.");
+      } else if (Number.isFinite(seconds) && localDate(date) !== input.value) {
+        throw new Error("Sprawdź datę i godzinę. Uwzględnij zmianę czasu.");
+      }
+      if (!Number.isFinite(seconds) || seconds < 0 || seconds > 2147483647) {
         throw new Error("Sprawdź datę i godzinę. Zabbix obsługuje daty od 1970 do stycznia 2038.");
       }
       return seconds;
     }
+
+    function mask(id) {
+      let value = 0;
+      for (const input of $(id).querySelectorAll(":checked")) value |= Number(input.value);
+      if (!value) throw new Error(id === "months"
+        ? "Wybierz co najmniej jeden miesiąc." : "Wybierz co najmniej jeden dzień tygodnia.");
+      return value;
+    }
+
+    function numberField(id) {
+      const input = $(id);
+      const value = input.valueAsNumber;
+      if (!Number.isInteger(value) || value < Number(input.min) || value > Number(input.max)) {
+        throw new Error("Wpisz liczbę całkowitą z zakresu " + input.min + "–" + input.max + ".");
+      }
+      return value;
+    }
+
+    function recurringRule() {
+      const type = $("schedule-type").value;
+      const start = $("recurring-start-time").valueAsNumber / 1000;
+      const end = $("recurring-end-time").valueAsNumber / 1000;
+      if (![start, end].every(n => Number.isInteger(n) && n >= 0 && n < DAY && n % 60 === 0)) {
+        throw new Error("Podaj godzinę rozpoczęcia i zakończenia okna.");
+      }
+      const period = numberField("day-offset") * DAY + end - start;
+      if (period < 300) throw new Error("Każde wystąpienie musi trwać co najmniej 5 minut. Sprawdź też liczbę dni do przodu.");
+      if (period > 86399940) throw new Error("Czas trwania okna jest zbyt długi dla Zabbixa.");
+      const rule = { start_time: start, period };
+      if (type === "daily") return { ...rule, timeperiod_type: 2, every: numberField("daily-every") };
+      if (type === "weekly") {
+        return { ...rule, timeperiod_type: 3, every: numberField("weekly-every"), dayofweek: mask("weekdays") };
+      }
+      if (type !== "monthly") throw new Error("Wybierz rodzaj cyklu.");
+      rule.timeperiod_type = 4;
+      rule.month = mask("months");
+      if ($("monthly-mode").value === "day") return { ...rule, day: numberField("month-day") };
+      return { ...rule, every: Number($("month-week").value), dayofweek: mask("month-weekdays") };
+    }
+
+    function nextOccurrence(rule, start, end, threshold = start) {
+      threshold = Math.max(start, threshold);
+      if (threshold >= end) return null;
+      const anchor = Math.floor(wallTime(start) / DAY);
+      const monday = anchor - (new Date(anchor * DAY * 1000).getUTCDay() + 6) % 7;
+      const last = Math.floor(wallTime(end) / DAY);
+      for (let day = Math.floor(wallTime(threshold) / DAY); day <= last; day++) {
+        const date = new Date(day * DAY * 1000);
+        const weekday = (date.getUTCDay() + 6) % 7;
+        if (rule.dayofweek && !(rule.dayofweek & (1 << weekday))) continue;
+        if (rule.timeperiod_type === 2 && (day - anchor) % rule.every) continue;
+        if (rule.timeperiod_type === 3 && Math.floor((day - monday) / 7) % rule.every) continue;
+        if (rule.timeperiod_type === 4) {
+          if (!(rule.month & (1 << date.getUTCMonth()))) continue;
+          if (rule.day && date.getUTCDate() !== rule.day) continue;
+          if (rule.every === 5) {
+            if (new Date((day + 7) * DAY * 1000).getUTCMonth() === date.getUTCMonth()) continue;
+          } else if (rule.every && Math.ceil(date.getUTCDate() / 7) !== rule.every) continue;
+        }
+        for (const instant of serverInstants(day * DAY + rule.start_time)) {
+          if (instant >= threshold && instant < end) return instant;
+        }
+      }
+      return null;
+    }
+
+    function windowTiming() {
+      const start = timestamp($("start"));
+      const end = timestamp($("end"));
+      if (end * 1000 <= Date.now()) throw new Error("Koniec okna musi przypadać w przyszłości.");
+      if (end <= start) throw new Error("Koniec obowiązywania musi przypadać po początku.");
+      if (recurringMode) {
+        const rule = recurringRule();
+        const first = nextOccurrence(rule, start, end);
+        if (first === null) throw new Error("Harmonogram nie rozpocznie się ani razu w podanym okresie.");
+        return { start, end, rule, first };
+      }
+      const period = end - start;
+      if (period < 300) throw new Error("Okno musi trwać co najmniej 5 minut.");
+      if (period > 86399940) throw new Error("Okno jest zbyt długie dla Zabbixa.");
+      return { start, end, rule: { timeperiod_type: 0, start_date: start, period } };
+    }
+
+    const displayClock = new Intl.DateTimeFormat("pl-PL", {
+      timeZone: serverClock?.resolvedOptions().timeZone, dateStyle: "short", timeStyle: "short"
+    });
+
+    function formatDate(seconds) {
+      return displayClock.format(seconds * 1000);
+    }
+
+    function updateSchedule() {
+      if (!recurringMode) return;
+      const type = $("schedule-type").value;
+      const byDay = $("monthly-mode").value === "day";
+      const show = (id, visible) => {
+        $(id).hidden = !visible;
+        for (const input of $(id).querySelectorAll("input, select")) input.disabled = !visible;
+      };
+      for (const cycle of ["daily", "weekly", "monthly"]) show(cycle + "-field", type === cycle);
+      show("weekdays", type === "weekly");
+      show("monthly-options", type === "monthly");
+      show("month-day-field", type === "monthly" && byDay);
+      show("month-week-field", type === "monthly" && !byDay);
+      show("month-weekdays", type === "monthly" && !byDay);
+      const preview = $("preview");
+      preview.className = "";
+      try {
+        const { start, end, rule, first } = windowTiming();
+        const now = Math.floor(Date.now() / 1000);
+        const next = first >= now ? first : nextOccurrence(rule, start, end, now);
+        if (next === null) {
+          preview.className = "warning";
+          preview.textContent = "W tym okresie nie ma już kolejnych rozpoczęć okna.";
+        } else {
+          preview.textContent = "Najbliższe okno · " + formatDate(next) + " – " + formatDate(Math.min(next + rule.period, end));
+        }
+      } catch (error) {
+        preview.textContent = error.message;
+      }
+    }
+
+    $("schedule").oninput = $("start").oninput = $("end").oninput = updateSchedule;
 
     class ItemWindowError extends Error {}
 
@@ -799,8 +1205,12 @@
       return typeof id === "string" ? /^[1-9]\d*$/.test(id) : Number.isSafeInteger(id) && id > 0;
     }
 
-    async function createWindow(current, params) {
+    function checkSession(current) {
       if (current !== session || leaving || Date.now() >= current.expires) throw new Error("Sesja wygasła.");
+    }
+
+    async function createWindow(current, params) {
+      checkSession(current);
       try {
         const result = await api(current, "maintenance.create", params);
         const ids = result?.maintenanceids;
@@ -816,6 +1226,17 @@
     function sameIds(ids, expected) {
       return Array.isArray(ids) && ids.length === expected.size &&
         new Set(ids.map(String)).size === expected.size && ids.every(id => validId(id) && expected.has(String(id)));
+    }
+
+    function validTags(tags) {
+      return Array.isArray(tags) && tags.every(t => typeof t?.tag === "string" && t.tag && typeof t.value === "string");
+    }
+
+    function itemTags(row) {
+      if (!validTags(row.tags)) {
+        throw new Error("Nie udało się odczytać istniejących tagów.");
+      }
+      return row.tags.map(({ tag, value }) => ({ tag, value }));
     }
 
     async function readChosenItems(current, items, includeTags) {
@@ -862,21 +1283,18 @@
         const info = "Okno ID " + id + " (DT=" + value + "). ";
         let sent = false;
         try {
-          if (session !== current || leaving || Date.now() >= current.expires) throw new Error("Sesja zakończona.");
+          checkSession(current);
           $("create").textContent = "Dodawanie tagów…";
           // item.update zastępuje cały zestaw tagów, więc czytamy je tuż przed zapisem.
           const fresh = await readChosenItems(current, items, true);
           const changes = fresh.map(row => {
-            if (!Array.isArray(row.tags) || row.tags.some(t => !t?.tag || typeof t.value !== "string")) {
-              throw new Error("Nie udało się odczytać istniejących tagów.");
-            }
-            if (row.tags.some(t => t.tag === "DT" && t.value === value)) {
+            const tags = itemTags(row);
+            if (tags.some(t => t.tag === "DT" && t.value === value)) {
               throw new Error("Wartość DT została w międzyczasie zajęta.");
             }
-            const tags = row.tags.map(t => ({ tag: t.tag, value: t.value }));
             return { itemid: String(row.itemid), tags: [...tags, tag] };
           });
-          if (session !== current || leaving || Date.now() >= current.expires) throw new Error("Sesja zakończona.");
+          checkSession(current);
           sent = true;
           const result = await api(current, "item.update", changes);
           if (!sameIds(result?.itemids, items)) throw new Error("Brak potwierdzenia zmiany tagów.");
@@ -899,21 +1317,17 @@
 
     $("maintenance").onsubmit = event => {
       event.preventDefault();
+      if (activeTab === $("cleanup-tab")) return;
       const forItems = itemMode;
       return run($("create"), forItems ? "Sprawdzanie itemów…" : "Tworzenie…", async current => {
         const name = $("name").value.trim();
         if (!name) throw new Error("Podaj nazwę okna.");
-        const start = timestamp($("start"));
-        const end = timestamp($("end"));
-        const period = end - start;
-        if (end * 1000 <= Date.now()) throw new Error("Koniec okna musi przypadać w przyszłości.");
-        if (period < 300) throw new Error("Okno musi trwać co najmniej 5 minut.");
-        if (period > 86399940) throw new Error("Okno jest zbyt długie dla Zabbixa.");
-
+        const { start, end, rule } = windowTiming();
         const params = {
           name, description: $("description").value.trim(),
-          active_since: start, active_till: end, maintenance_type: 0,
-          timeperiods: [{ timeperiod_type: 0, start_date: start, period }]
+          active_since: start, active_till: end,
+          maintenance_type: recurringMode && !forItems && $("no-data").checked ? 1 : 0,
+          timeperiods: [rule]
         };
         let id;
         const tagValue = $("tag-value").value.trim();
@@ -930,10 +1344,229 @@
         if (session !== current) return;
         resetMaintenance();
         $("message").className = "success";
-        $("message").textContent = "Utworzono okno „" + name + "” (ID " + id + ")." +
+        $("message").textContent = "Utworzono okno " + (recurringMode ? "cykliczne " : "") + "„" + name + "” (ID " + id + ")." +
           (forItems ? " Dodano tag DT=" + tagValue + "." : "");
       });
     };
+
+    const cleanupQuery = {
+      editable: true, output: ["maintenanceid", "name", "active_since", "active_till"],
+      selectTags: ["tag", "value", "operator"], selectTimeperiods: ["timeperiod_type"],
+      selectHosts: ["hostid", "name"], selectHostGroups: ["groupid", "name"],
+      sortfield: "active_till", sortorder: "DESC"
+    };
+
+    function cleanupRow(row) {
+      if (!validId(row?.maintenanceid) || typeof row.name !== "string" || !validTags(row.tags) ||
+          !Array.isArray(row.hosts) || !Array.isArray(row.hostgroups) ||
+          !row.hosts.every(h => validId(h?.hostid)) || !row.hostgroups.every(g => validId(g?.groupid)) ||
+          !Number.isInteger(Number(row.active_since)) || !Number.isInteger(Number(row.active_till))) {
+        throw new Error("Zabbix zwrócił niepełne dane okna. Odśwież listę.");
+      }
+      const id = String(row.maintenanceid);
+      const start = Number(row.active_since);
+      const end = Number(row.active_till);
+      const hostids = row.hosts.map(h => String(h.hostid)).sort();
+      const groupids = row.hostgroups.map(g => String(g.groupid)).sort();
+      const targets = [...row.hosts, ...row.hostgroups].map(t => t.name || t.hostid || t.groupid);
+      const recurring = row.timeperiods?.some(p => Number(p.timeperiod_type) !== 0);
+      const dt = row.tags.filter(t => t.tag === "DT");
+      const exact = dt.every(t => String(t.operator) === "0" && t.value.trim());
+      const tagText = dt.map(t => "DT" + (String(t.operator) === "0" ? "=" : " zawiera ") + t.value).join(", ");
+      const filters = row.tags.map(t => JSON.stringify([t.tag, String(t.operator), t.value])).sort();
+      const signature = JSON.stringify([id, row.name, start, end, hostids, groupids, filters, recurring]);
+      return { id, name: row.name, start, end, hostids, groupids, targets, recurring, dt, exact, tagText, signature };
+    }
+
+    async function loadCleanup() {
+      updateClock();
+      const current = session;
+      if (!current || activeTab !== $("cleanup-tab")) return;
+      const request = ++cleanupRequest;
+      cleanupRows = [];
+      $("cleanup-list").replaceChildren();
+      $("cleanup-message").textContent = $("cleanup-message").className = "";
+      $("cleanup-count").textContent = "Pobieranie okien…";
+      $("cleanup-refresh").disabled = true;
+      try {
+        const rows = await api(current, "maintenance.get", cleanupQuery);
+        if (request !== cleanupRequest) return;
+        if (!Array.isArray(rows)) throw new Error("Nie udało się pobrać listy okien.");
+        // Najpierw pokaż niedawno zakończone okna, potem te wciąż obowiązujące i zaplanowane.
+        const order = { expired: 0, current: 1, planned: 2 };
+        cleanupRows = rows.map(cleanupRow).sort((a, b) => {
+          const state = cleanupStatus(a);
+          return order[state] - order[cleanupStatus(b)] || (state === "expired" ? b.end - a.end : a.end - b.end);
+        });
+        renderCleanup();
+      } catch (error) {
+        if (request !== cleanupRequest) return;
+        $("cleanup-count").textContent = "";
+        $("cleanup-message").textContent = error.message;
+      } finally {
+        if (request === cleanupRequest) $("cleanup-refresh").disabled = false;
+      }
+    }
+
+    function cleanupStatus(row) {
+      const now = Date.now() / 1000;
+      return row.end <= now ? "expired" : row.start > now ? "planned" : "current";
+    }
+
+    const statusLabels = { expired: "Zakończone", current: "Obowiązujące", planned: "Zaplanowane" };
+
+    function renderCleanup() {
+      const kind = $("cleanup-filter").value;
+      const status = $("cleanup-status").value;
+      const search = $("cleanup-search").value.trim().toLowerCase();
+      const filtered = cleanupRows.filter(row => {
+        if (kind !== "all" && kind !== (row.dt.length ? "items" : "hosts")) return false;
+        if (status !== "all" && status !== cleanupStatus(row)) return false;
+        return !search || [row.id, row.name, row.tagText, ...row.targets].join(" ").toLowerCase().includes(search);
+      });
+      $("cleanup-count").textContent = (filtered.length ? "Widoczne okna · " + filtered.length + " z " + cleanupRows.length
+        : cleanupRows.length ? "Brak okien spełniających filtry." : "Brak okien do sprzątania.") +
+        " · " + displayClock.resolvedOptions().timeZone;
+      const list = $("cleanup-list");
+      list.replaceChildren();
+      for (const row of filtered) {
+        const li = document.createElement("li");
+        const info = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = row.name;
+        name.id = "window-" + row.id;
+        const scope = document.createElement("small");
+        scope.textContent = row.dt.length ? "Na itemy · " + row.tagText : "Hosty i grupy";
+        if (row.dt.length) scope.className = "item-kind";
+        const targets = document.createElement("small");
+        targets.textContent = "ID " + row.id + " · " + row.targets.slice(0, 3).join(", ") +
+          (row.targets.length > 3 ? " i " + (row.targets.length - 3) + " więcej" : "");
+        targets.title = row.targets.join(", ");
+        info.append(name, scope, targets);
+        const timing = document.createElement("div");
+        const state = cleanupStatus(row);
+        timing.className = "window-status " + state;
+        timing.textContent = statusLabels[state] + " · " + (row.recurring ? "Cykliczne" : "Jednorazowe");
+        const range = document.createElement("small");
+        range.textContent = formatDate(row.start) + " – " + formatDate(row.end);
+        timing.append(range);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Sprzątaj";
+        button.setAttribute("aria-describedby", name.id);
+        button.disabled = !row.exact;
+        if (!row.exact) {
+          const warning = document.createElement("small");
+          warning.className = "warning";
+          warning.textContent = "Sprzątanie wymaga dokładnej, niepustej wartości DT.";
+          info.append(warning);
+        }
+        button.onclick = () => run(button, "Sprawdzanie…", current =>
+          withLock("zkmi.items." + current.url, () => cleanWindow(current, row, button)), $("cleanup-message"));
+        li.append(info, timing, button);
+        list.append(li);
+      }
+    }
+
+    $("cleanup-refresh").onclick = loadCleanup;
+    $("cleanup-filter").onchange = $("cleanup-status").onchange = $("cleanup-search").oninput = () => {
+      $("cleanup-list").scrollTop = 0;
+      if (!$("cleanup-refresh").disabled) renderCleanup();
+    };
+
+    async function verifyWindow(current, row) {
+      checkSession(current);
+      const rows = await api(current, "maintenance.get", { ...cleanupQuery, maintenanceids: [row.id] });
+      if (!Array.isArray(rows) || rows.length !== 1 || cleanupRow(rows[0]).signature !== row.signature) {
+        throw new Error("Okno zmieniło się lub jest niedostępne. Odśwież listę i sprawdź zakres.");
+      }
+    }
+
+    async function cleanupChanges(current, row) {
+      const hosts = new Set(row.hostids);
+      if (row.groupids.length) {
+        const members = await api(current, "host.get", { groupids: row.groupids, output: ["hostid"] });
+        if (!Array.isArray(members) || !members.every(h => validId(h?.hostid))) {
+          throw new Error("Nie udało się odczytać hostów z grup.");
+        }
+        for (const host of members) hosts.add(String(host.hostid));
+      }
+      if (!hosts.size || !row.exact) throw new Error("Nie można ustalić zakresu usuwania DT.");
+      const values = new Set(row.dt.map(t => t.value));
+      // Wyszukuj także wyłączone itemy. Bez editable, aby nie pominąć tagów tylko do odczytu.
+      const items = await api(current, "item.get", {
+        hostids: [...hosts], output: ["itemid", "hostid", "flags"], selectTags: ["tag", "value"],
+        tags: [...values].map(value => ({ tag: "DT", value, operator: 1 }))
+      });
+      if (!Array.isArray(items)) throw new Error("Nie udało się sprawdzić itemów.");
+      const changes = new Map();
+      for (const item of items) {
+        if (!validId(item?.itemid) || !hosts.has(String(item.hostid)) || changes.has(String(item.itemid))) {
+          throw new Error("Nieprawidłowa lista itemów dla tego okna.");
+        }
+        const tags = itemTags(item);
+        const keep = tags.filter(t => t.tag !== "DT" || !values.has(t.value));
+        if (keep.length === tags.length) continue;
+        if (String(item.flags) === "4") throw new Error("Item z DT pochodzi z LLD i nie można zmienić jego tagów.");
+        changes.set(String(item.itemid), keep);
+      }
+      return changes;
+    }
+
+    async function cleanWindow(current, row, button) {
+      const title = "„" + row.name + "” (ID " + row.id + ")";
+      const forItems = row.dt.length > 0;
+      if (forItems) await verifyWindow(current, row);
+      const before = forItems ? await cleanupChanges(current, row) : null;
+      checkSession(current);
+      const shared = before?.size && cleanupRows.some(other =>
+        other.id !== row.id && other.dt.some(t => row.dt.some(tag => tag.value === t.value)) &&
+        (row.groupids.length || other.groupids.length || other.hostids.some(id => row.hostids.includes(id)))
+      );
+      const warning = shared ? "\nUwaga! Inne okno używa tej samej wartości DT. Usunięcie tagu może wpłynąć na jego działanie." : "";
+      const action = !forItems ? "Usunąć okno?" : before.size
+        ? "Usunąć " + row.tagText + " z itemów (" + before.size + "), a następnie usunąć okno?"
+        : "Nie znaleziono " + row.tagText + " na dostępnych itemach tego okna. Usunąć samo okno?";
+      if (!confirm(title + "\n" + statusLabels[cleanupStatus(row)] +
+          (row.recurring ? " · Usunięcie obejmie cały cykl." : "") + warning + "\n\n" + action)) return;
+
+      await verifyWindow(current, row);
+      let tagStatus = "";
+      if (forItems) {
+        // Po potwierdzeniu pobierz aktualne tagi, aby zachować pozostałe pary tag–wartość.
+        const changes = await cleanupChanges(current, row);
+        if (!sameIds([...changes.keys()], before)) throw new Error("Lista itemów z DT zmieniła się. Sprawdź okno ponownie.");
+        if (changes.size) {
+          checkSession(current);
+          button.textContent = "Usuwanie DT…";
+          try {
+            const updates = [...changes].map(([itemid, tags]) => ({ itemid, tags }));
+            const result = await api(current, "item.update", updates);
+            if (!sameIds(result?.itemids, changes)) throw new Error("Brak potwierdzenia zmiany wszystkich itemów.");
+            checkSession(current);
+            if ((await cleanupChanges(current, row)).size) throw new Error("Na itemach nadal występuje DT.");
+          } catch (error) {
+            throw new ItemWindowError(title + ". Nie potwierdzono usunięcia DT. Nie wysłano polecenia usunięcia okna. " + error.message);
+          }
+          tagStatus = "Usunięto " + row.tagText + " z itemów (" + changes.size + "). ";
+        }
+      }
+
+      button.textContent = "Usuwanie okna…";
+      try {
+        if (tagStatus) await verifyWindow(current, row);
+        checkSession(current);
+        const result = await api(current, "maintenance.delete", [row.id]);
+        if (!sameIds(result?.maintenanceids, new Set([row.id]))) throw new Error("Sprawdź listę w Zabbixie.");
+      } catch (error) {
+        throw new ItemWindowError(tagStatus + "Nie potwierdzono usunięcia okna " + title + ". " + error.message);
+      }
+      if (session !== current) return;
+      cleanupRows = cleanupRows.filter(other => other.id !== row.id);
+      renderCleanup();
+      $("cleanup-message").className = "success";
+      $("cleanup-message").textContent = tagStatus + "Usunięto okno " + title + ".";
+    }
 
     setInterval(updateClock, 1000);
     document.addEventListener("visibilitychange", updateClock);
