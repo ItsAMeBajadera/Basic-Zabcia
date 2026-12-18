@@ -69,6 +69,8 @@ Nazwa, wartość DT, daty i wybrane itemy → „Utwórz okno dla itemów” →
 | Miesięczny według dnia tygodnia | Miesiące → pierwszy, drugi, trzeci, czwarty lub ostatni tydzień → dni tygodnia → godziny |
 
 **Kontrola czasu**  
+Kliknij cyfry i wpisz wartość albo rozwiń listę strzałką. Klawisz Tab przenosi z godzin do minut. Po wyjściu z pola pojedyncza cyfra dostaje zero z przodu, np. `7` → `07`.
+
 Data → godzina (00–23) → minuta (00–59) → sprawdzenie dat i zmiany czasu → koniec po początku i w przyszłości → minimum 5 minut na wystąpienie → dla cyklu co najmniej jeden start w okresie obowiązywania. Dla cyklu 23:00–01:00 ustaw „Dni do przodu” na **1**.
 
 Formularze, podgląd cyklu i lista okien pokazują czas komputera w formacie 24-godzinnym. [Zabbix uruchamia cykle według strefy serwera](https://www.zabbix.com/documentation/current/en/manual/events/maintenance). Aby godziny zgadzały się z podglądem, ustaw tę samą strefę na komputerze i serwerze.
